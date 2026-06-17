@@ -1177,6 +1177,7 @@ class JournalEntry:
     debit: float
     credit: float
     description: str
+    reference: str = ""  # Subledger pointer (sheet-only; not copied to Wave)
 
     def to_sheet_row(self) -> List[Any]:
         return [
@@ -1186,8 +1187,17 @@ class JournalEntry:
             self.debit if self.debit > 0 else "",
             self.credit if self.credit > 0 else "",
             self.description,
+            self.reference,
         ]
 
     @classmethod
     def sheet_headers(cls) -> List[str]:
-        return ["Month", "Entry Type", "Account", "Debit", "Credit", "Description"]
+        return [
+            "Month",
+            "Entry Type",
+            "Account",
+            "Debit",
+            "Credit",
+            "Description",
+            "Reference",
+        ]

@@ -435,32 +435,68 @@ def aggregate_monthly_journal_entries(
                     notes or f"{gain_type} loss total ${abs(amount):.2f}",
                 )
 
+    # Description: plain-English, audit-defensible, copied verbatim into Wave.
     account_desc_map = {
-        alpha_account: f"Alpha asset activity for {year_month}",
-        wave_config.contract_income_account: f"Contract income for {year_month}",
-        wave_config.staking_income_account: f"Staking emissions income for {year_month}",
-        wave_config.mining_income_account: f"Mining emissions income for {year_month}",
-        tao_account: f"TAO activity for {year_month}",
+        alpha_account: (
+            "Net change in ALPHA holdings at cost — income & emissions acquired, "
+            f"less basis of ALPHA sold ({year_month})"
+        ),
+        wave_config.contract_income_account: (
+            f"Smart contract income — ALPHA received from contract at FMV on receipt ({year_month})"
+        ),
+        wave_config.staking_income_account: (
+            f"Staking/delegation emissions earned at FMV on receipt ({year_month})"
+        ),
+        wave_config.mining_income_account: (
+            f"Mining emissions earned at FMV on receipt ({year_month})"
+        ),
+        tao_account: (
+            "Net change in TAO holdings at cost — TAO from ALPHA sales, "
+            f"less TAO transferred to Kraken ({year_month})"
+        ),
         wave_config.transfer_proceeds_account: (
-            f"TAO transfer proceeds to Kraken for {year_month}"
+            "TAO transferred to Kraken at FMV on transfer; clears against Kraken "
+            f"sale proceeds ({year_month})"
         ),
         wave_config.blockchain_fee_account: (
-            f"On-chain transaction fees for {year_month}"
+            f"On-chain network fees on ALPHA sales and TAO transfers ({year_month})"
         ),
-        wave_config.business_checking_account: f"Business checking for {year_month}",
+        wave_config.business_checking_account: f"Business checking activity ({year_month})",
+        # One account for both gains and losses — neutral wording covers either sign.
         wave_config.short_term_gain_account: (
-            f"Net short-term capital gains for {year_month}"
+            "Net realized short-term capital gain/(loss) on ALPHA→TAO sales and "
+            f"TAO→Kraken transfers ({year_month})"
         ),
         wave_config.short_term_loss_account: (
-            f"Net short-term capital losses for {year_month}"
+            "Net realized short-term capital gain/(loss) on ALPHA→TAO sales and "
+            f"TAO→Kraken transfers ({year_month})"
         ),
         wave_config.long_term_gain_account: (
-            f"Net long-term capital gains for {year_month}"
+            "Net realized long-term capital gain/(loss) on ALPHA→TAO sales and "
+            f"TAO→Kraken transfers ({year_month})"
         ),
         wave_config.long_term_loss_account: (
-            f"Net long-term capital losses for {year_month}"
+            "Net realized long-term capital gain/(loss) on ALPHA→TAO sales and "
+            f"TAO→Kraken transfers ({year_month})"
         ),
-        "Opening Balance Equity": f"Opening balance equity for {year_month}",
+        "Opening Balance Equity": f"Opening balance equity ({year_month})",
+    }
+
+    # Reference: subledger pointer for drill-down. Stays in the sheet (own column),
+    # NOT part of the Wave description.
+    account_ref_map = {
+        alpha_account: "Income, Transfers In & Sales tabs",
+        wave_config.contract_income_account: "Income tab",
+        wave_config.staking_income_account: "Income tab (staking lots)",
+        wave_config.mining_income_account: "Income tab",
+        tao_account: "TAO Lots, Deposits & TAO Transfers tabs",
+        wave_config.transfer_proceeds_account: "TAO Transfers tab",
+        wave_config.blockchain_fee_account: "Sales & TAO Transfers tabs",
+        wave_config.short_term_gain_account: "Sales & TAO Transfers tabs",
+        wave_config.short_term_loss_account: "Sales & TAO Transfers tabs",
+        wave_config.long_term_gain_account: "Sales & TAO Transfers tabs",
+        wave_config.long_term_loss_account: "Sales & TAO Transfers tabs",
+        "Opening Balance Equity": "TAO Lots & Income tabs",
     }
 
     entries: List[JournalEntry] = []
@@ -470,10 +506,8 @@ def aggregate_monthly_journal_entries(
         net = round(debit - credit, 2)
         if abs(net) < 0.005:
             continue
-        n_items = len(values["notes"])
-        description = account_desc_map.get(account, f"{account} for {year_month}")
-        if n_items:
-            description += f" ({n_items} entries)"
+        description = account_desc_map.get(account, f"{account} ({year_month})")
+        reference = account_ref_map.get(account, "")
         entries.append(
             JournalEntry(
                 month=year_month,
@@ -482,6 +516,7 @@ def aggregate_monthly_journal_entries(
                 debit=net if net > 0 else 0.0,
                 credit=abs(net) if net < 0 else 0.0,
                 description=description,
+                reference=reference,
             )
         )
 
@@ -530,9 +565,11 @@ def aggregate_monthly_journal_entries(
             else:
                 # Empty entry, add debit
                 target_entry.debit = round(abs(rounding_diff), 2)
-        if note not in target_entry.description:
-            target_entry.description += (
-                "; " if target_entry.description else ""
+        # Keep the rounding note out of the Wave description; record it in the
+        # sheet-only reference column for the audit trail.
+        if note not in target_entry.reference:
+            target_entry.reference += (
+                "; " if target_entry.reference else ""
             ) + note
 
     return entries, summary
