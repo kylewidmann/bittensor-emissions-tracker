@@ -957,10 +957,17 @@ class BittensorTracker:
                 usd_fmv = emissions_tao * tao_price
                 usd_per_alpha = usd_fmv / emissions_alpha if emissions_tao > 0 else 0
 
-                # Use the current day's balance timestamp (latest timestamp of the day)
+                # Timestamp the lot at the START of its day (UTC midnight), not the
+                # latest snapshot. The daily emission is grossed up by that day's
+                # undelegations (see formula above), so it must be available to
+                # same-day disposals; a 23:59 timestamp would exclude it from a
+                # sale earlier in the day. Valuation (FMV/price) stays end-of-day.
+                day_start_ts = current_balance.timestamp_unix - (
+                    current_balance.timestamp_unix % 86400
+                )
                 lot = AlphaLot(
                     lot_id=self._next_alpha_lot_id(),
-                    timestamp=current_balance.timestamp_unix,
+                    timestamp=day_start_ts,
                     block_number=current_balance.block_number,
                     source_type=SourceType.STAKING,
                     alpha_rao=emissions_alpha_rao,

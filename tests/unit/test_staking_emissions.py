@@ -55,11 +55,14 @@ def test_process_staking_emissions(
     for i, (expected, actual) in enumerate(
         zip(expected_lots_sorted, actual_lots_sorted)
     ):
-        # Verify timestamps are from the same day (not exact match due to different balance snapshot times)
-        from datetime import datetime
+        # Verify timestamps are from the same UTC day (not exact match: the lot is
+        # dated at UTC midnight while the balance snapshot is end-of-day).
+        from datetime import timezone
 
-        expected_date = datetime.fromtimestamp(expected.timestamp).date()
-        actual_date = datetime.fromtimestamp(actual.timestamp).date()
+        expected_date = datetime.fromtimestamp(
+            expected.timestamp, tz=timezone.utc
+        ).date()
+        actual_date = datetime.fromtimestamp(actual.timestamp, tz=timezone.utc).date()
         assert (
             actual_date == expected_date
         ), f"Lot {i+1} date mismatch: {actual_date} != {expected_date}"
