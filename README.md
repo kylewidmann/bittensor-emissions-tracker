@@ -157,6 +157,39 @@ The tracker supports two lot consumption strategies (set via `LOT_STRATEGY` env 
 - **HIFO** (default) - Highest cost basis first (minimizes capital gains)
 - **FIFO** - First in, first out
 
+## Tax Years & Frozen Periods
+
+Use **one continuous workbook** rather than a separate spreadsheet per year. Lots
+carry their own remaining balance and acquisition timestamp, so the tracker
+consumes them forward by date across year boundaries automatically. There is no
+need to copy sheets or clear tabs at year-end — just keep running.
+
+When you file a tax year, protect it with `FROZEN_THROUGH`:
+
+```bash
+# In local/.env — last filed/frozen day, inclusive (ISO date)
+FROZEN_THROUGH=2025-12-31
+```
+
+With this set, any `--regenerate` or row deletion that would touch data on or
+before that date is **refused**, and a filed lot's remaining/status is never
+reset. This makes a filed year immutable while the current year stays editable.
+Note that carryover lots from a frozen year may still be *consumed* by current-year
+disposals (their remaining decreases) — that is expected and does not alter what
+was filed (the filed disposals and journal entries themselves are protected).
+
+Recommended year-end routine:
+
+1. Generate and review the year's journal entries, then file.
+2. `File → Make a copy` of the workbook as a read-only archive (e.g. `2025 — FILED`).
+3. Set `FROZEN_THROUGH` to the last day of the filed year.
+4. Keep using the same workbook for the new year.
+
+> Note: regenerating the open year while frozen carryover lots exist is not yet
+> fully supported — the run will error rather than silently corrupt filed basis.
+> To fully recompute a year that consumes frozen carryover lots, restore from the
+> archived copy.
+
 ## Wave Accounting Integration
 
 The tracker generates monthly journal entries for Wave accounting with separate income accounts:

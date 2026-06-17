@@ -275,5 +275,5 @@ def test_rounding_adjustment_balances_totals_with_combined_accounts():
     total_credits = round(sum(e.credit for e in entries), 2)
     assert total_debits == total_credits
 
-    rounding_entries = [e for e in entries if "rounding adjustment" in e.description]
+    rounding_entries = [e for e in entries if "rounding adjustment" in e.reference]
     assert rounding_entries, "Expected rounding adjustment note to be recorded"

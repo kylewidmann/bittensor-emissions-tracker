@@ -7,6 +7,8 @@ including opening balance lots that have timestamps before start_time.
 from datetime import datetime, timezone
 from unittest.mock import patch
 
+import pytest
+
 
 def test_regenerate_from_beginning_clears_everything(
     get_contract_tracker,
@@ -78,6 +80,75 @@ def test_regenerate_from_beginning_clears_everything(
     assert len(alpha_ids) == len(set(alpha_ids)), "Duplicate ALPHA lot IDs found"
     tao_ids = [lot.lot_id for lot in tracker.tao_lots]
     assert len(tao_ids) == len(set(tao_ids)), "Duplicate TAO lot IDs found"
+
+
+def test_frozen_until_timestamp(mock_tracker_settings):
+    """frozen_until_timestamp is midnight UTC on the day AFTER frozen_through."""
+    settings = mock_tracker_settings
+
+    assert settings.frozen_until_timestamp is None
+
+    settings.frozen_through = "2025-12-31"
+    assert settings.frozen_until_timestamp == int(
+        datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()
+    )
+
+
+def test_regenerate_refused_before_freeze(
+    get_contract_tracker,
+    seed_contract_sheets,
+):
+    """regenerate_from must refuse a start_time on or before the freeze boundary
+    so a filed tax year can never be altered."""
+    start_date = datetime(2025, 11, 1, tzinfo=timezone.utc)
+    end_date = datetime(2025, 11, 6, 23, 59, 59, tzinfo=timezone.utc)
+    seed_contract_sheets(start_date, end_date)
+    tracker = get_contract_tracker()
+
+    # All of 2025 is filed/frozen.
+    tracker.config.frozen_through = "2025-12-31"
+
+    start_time = int(start_date.timestamp())
+    lots_before = len(tracker.alpha_lots)
+
+    with pytest.raises(ValueError, match="FROZEN_THROUGH"):
+        tracker.regenerate_from(start_time, end_time=int(end_date.timestamp()))
+
+    # Nothing should have been deleted — the guard fires before any mutation.
+    assert len(tracker.alpha_lots) == lots_before
+
+
+def test_regenerate_after_freeze_preserves_frozen_rows(
+    get_contract_tracker,
+    seed_contract_sheets,
+):
+    """Regenerating from after the freeze boundary is allowed, and rows in the
+    frozen period are preserved rather than deleted or reset."""
+    seed_date = datetime(2025, 10, 15, tzinfo=timezone.utc)
+    start_date = datetime(2025, 11, 1, tzinfo=timezone.utc)
+    end_date = datetime(2025, 11, 6, 23, 59, 59, tzinfo=timezone.utc)
+
+    seed_contract_sheets(seed_date, end_date)
+    tracker = get_contract_tracker()
+
+    start_time = int(start_date.timestamp())
+    end_time = int(end_date.timestamp())
+
+    with patch("time.time", return_value=end_time):
+        tracker.run(start_time=start_time, end_time=end_time)
+
+    # Everything through Oct 31 is filed; the open period starts Nov 1.
+    tracker.config.frozen_through = "2025-10-31"
+
+    # start_time == frozen_until (Nov 1 00:00) — allowed (not strictly before).
+    tracker.regenerate_from(start_time, end_time=end_time)
+
+    # Pre-freeze (October) lots must survive.
+    surviving = [l for l in tracker.alpha_lots if l.timestamp < start_time]
+    assert surviving, "Frozen October lots should be preserved through regenerate"
+    assert all(
+        l.timestamp < start_time for l in tracker.alpha_lots
+    ), "No post-freeze lots should remain after regenerating the open period"
 
 
 def test_partial_regenerate_preserves_history(

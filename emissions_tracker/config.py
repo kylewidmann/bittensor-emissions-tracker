@@ -1,3 +1,4 @@
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from pydantic import Field, field_validator
@@ -77,6 +78,18 @@ class TrackerSettings(BaseSettings):
         description="Lot consumption strategy: CostBasisMethod.HIFO or CostBasisMethod.FIFO",
     )
 
+    # Frozen (filed) period protection
+    frozen_through: Optional[str] = Field(
+        None,
+        alias="FROZEN_THROUGH",
+        description=(
+            "ISO date (YYYY-MM-DD) of the last filed/frozen day, inclusive. Any "
+            "regenerate or row deletion that would touch data on or before this "
+            "date is refused, so a filed tax year can never be altered. Unset to "
+            "disable (e.g. before the first year is filed)."
+        ),
+    )
+
     @field_validator("lot_strategy", mode="before")
     @classmethod
     def parse_lot_strategy(cls, v):
@@ -84,6 +97,33 @@ class TrackerSettings(BaseSettings):
         if isinstance(v, str):
             return CostBasisMethod[v.upper()]
         return v
+
+    @field_validator("frozen_through", mode="before")
+    @classmethod
+    def validate_frozen_through(cls, v):
+        """Ensure frozen_through, if set, parses as an ISO date."""
+        if v is None or v == "":
+            return None
+        # Raises ValueError on malformed input, surfacing a clear config error.
+        date.fromisoformat(v)
+        return v
+
+    @property
+    def frozen_until_timestamp(self) -> Optional[int]:
+        """Unix timestamp of the first instant that is NOT frozen.
+
+        This is 00:00:00 UTC on the day after ``frozen_through``. Any record with
+        a timestamp strictly less than this value belongs to a filed period and
+        must not be deleted or regenerated. Returns ``None`` when no freeze is set.
+        """
+        if not self.frozen_through:
+            return None
+        next_day = date.fromisoformat(self.frozen_through) + timedelta(days=1)
+        return int(
+            datetime(
+                next_day.year, next_day.month, next_day.day, tzinfo=timezone.utc
+            ).timestamp()
+        )
 
     # API rate limiting
     taostats_rate_limit_seconds: float = Field(

@@ -212,6 +212,33 @@ class BittensorTracker:
         print(f"  ✓ Cleared {deleted} {label.lower()} rows ({reason})")
         return deleted
 
+    def _filter_with_freeze(self, data_rows, ts_idx, should_delete, label) -> list:
+        """Return rows to keep: those that don't match ``should_delete``, plus any
+        row in a frozen (filed) period, which is always protected.
+
+        ``should_delete`` is a predicate over a row's integer timestamp. When
+        ``FROZEN_THROUGH`` is set, rows on or before the freeze boundary are kept
+        even if they match the deletion predicate, so filed data can never be
+        removed regardless of which caller invoked the deletion.
+        """
+        frozen_until = self.config.frozen_until_timestamp
+        keep = []
+        protected = 0
+        for row in data_rows:
+            ts = _row_ts(row, ts_idx)
+            if not should_delete(ts):
+                keep.append(row)
+                continue
+            if frozen_until is not None and ts < frozen_until:
+                protected += 1
+                keep.append(row)
+        if protected:
+            print(
+                f"  🔒 Kept {protected} frozen {label.lower()} row(s) "
+                f"on/before FROZEN_THROUGH={self.config.frozen_through}"
+            )
+        return keep
+
     def _delete_sheet_rows_where_timestamp_gte(
         self, worksheet, timestamp_col: str, min_timestamp: int, label: str
     ) -> int:
@@ -230,7 +257,9 @@ class BittensorTracker:
             print(f"  Warning: Column '{timestamp_col}' not found in {label}")
             return 0
         data_rows = all_values[1:]
-        keep = [r for r in data_rows if _row_ts(r, ts_idx) < min_timestamp]
+        keep = self._filter_with_freeze(
+            data_rows, ts_idx, lambda ts: ts >= min_timestamp, label
+        )
         deleted = len(data_rows) - len(keep)
         return self._replace_sheet_data(
             worksheet,
@@ -259,7 +288,9 @@ class BittensorTracker:
             print(f"  Warning: Column '{timestamp_col}' not found in {label}")
             return 0
         data_rows = all_values[1:]
-        keep = [r for r in data_rows if not (min_ts <= _row_ts(r, ts_idx) <= max_ts)]
+        keep = self._filter_with_freeze(
+            data_rows, ts_idx, lambda ts: min_ts <= ts <= max_ts, label
+        )
         deleted = len(data_rows) - len(keep)
         return self._replace_sheet_data(
             worksheet, keep, len(data_rows), deleted, label, "timestamp in range"
@@ -283,7 +314,9 @@ class BittensorTracker:
             print(f"  Warning: Column '{timestamp_col}' not found in {label}")
             return 0
         data_rows = all_values[1:]
-        keep = [r for r in data_rows if _row_ts(r, ts_idx) <= max_timestamp]
+        keep = self._filter_with_freeze(
+            data_rows, ts_idx, lambda ts: ts > max_timestamp, label
+        )
         deleted = len(data_rows) - len(keep)
         return self._replace_sheet_data(
             worksheet,
@@ -308,9 +341,16 @@ class BittensorTracker:
         headers = AlphaLot.sheet_headers()
         rao_col = col_idx_to_letter("Alpha RAO Remaining", headers)
         status_col = col_idx_to_letter("Status", headers)
+        frozen_until = self.config.frozen_until_timestamp
         updates = []
         for idx, rec in enumerate(records, start=2):
             if rec.get("Alpha RAO", 0) <= 0:
+                continue
+            # Never overwrite a filed lot's remaining/status.
+            if (
+                frozen_until is not None
+                and int(rec.get("Timestamp", 0) or 0) < frozen_until
+            ):
                 continue
             updates.append({"range": f"{rao_col}{idx}", "values": [[rec["Alpha RAO"]]]})
             updates.append({"range": f"{status_col}{idx}", "values": [["Open"]]})
@@ -331,9 +371,16 @@ class BittensorTracker:
         headers = TaoLot.sheet_headers()
         rao_col = col_idx_to_letter("TAO RAO Remaining", headers)
         status_col = col_idx_to_letter("Status", headers)
+        frozen_until = self.config.frozen_until_timestamp
         updates = []
         for idx, rec in enumerate(records, start=2):
             if rec.get("TAO RAO", 0) <= 0:
+                continue
+            # Never overwrite a filed lot's remaining/status.
+            if (
+                frozen_until is not None
+                and int(rec.get("Timestamp", 0) or 0) < frozen_until
+            ):
                 continue
             updates.append({"range": f"{rao_col}{idx}", "values": [[rec["TAO RAO"]]]})
             updates.append({"range": f"{status_col}{idx}", "values": [["Open"]]})
@@ -369,6 +416,17 @@ class BittensorTracker:
         4. Reset surviving lots to full remaining.
         5. Reload in-memory data and counters from the now-pruned sheets.
         """
+        frozen_until = self.config.frozen_until_timestamp
+        if frozen_until is not None and start_time < frozen_until:
+            raise ValueError(
+                f"Refusing to regenerate from "
+                f"{datetime.fromtimestamp(start_time, tz=timezone.utc).date()}: "
+                f"FROZEN_THROUGH={self.config.frozen_through} marks all data on or "
+                f"before that date as filed and immutable. Regenerate from "
+                f"{datetime.fromtimestamp(frozen_until, tz=timezone.utc).date()} "
+                f"or later, or clear FROZEN_THROUGH if the filing was withdrawn."
+            )
+
         resolved_end = end_time if end_time is not None else int(time.time())
         print(
             f"\n⚠️  Regenerating from {datetime.fromtimestamp(start_time, tz=timezone.utc).date()} "
@@ -615,10 +673,14 @@ class BittensorTracker:
                 f"No fee transfer found for extrinsic {undelegate.extrinsic_id} "
                 f"at block {undelegate.block_number}. This indicates a data integrity issue."
             )
+        # When a fee transfer exists, it is an actual TAO outflow tied to the
+        # undelegation and reduces the TAO that reaches the wallet. When it does
+        # not (unstaking to your own coldkey — all mining sales), the only fee is
+        # the extrinsic fee, which is paid from the free balance and is NOT
+        # deducted from the unstaked TAO. Subtracting it here understated every
+        # TAO lot and drained the lot pool over time.
         fee_amount = (
-            fee_transfer.amount_rao + fee_transfer.fee_rao
-            if fee_transfer
-            else undelegate.fee or 0
+            fee_transfer.amount_rao + fee_transfer.fee_rao if fee_transfer else 0
         )
 
         # Consume ALPHA lots for this sale
