@@ -870,6 +870,11 @@ class TaoTransfer:
     total_outflow_tao: float = 0.0
     fee_tao: float = 0.0
     fee_cost_basis_usd: float = 0.0
+    # Destination and the account debited with the USD value. Kraken transfers
+    # use the exchange clearing account; any other destination (a payment, a
+    # move to another of our wallets) must be categorized before journaling.
+    to_address: str = ""
+    category: str = ""
 
     FIELD_MAP: ClassVar[List[FieldSpec]] = [
         ("Transfer ID", "transfer_id", str, None),
@@ -889,6 +894,8 @@ class TaoTransfer:
         ("Total Outflow TAO", "total_outflow_tao", _float_or_zero, 0.0),
         ("Fee TAO", "fee_tao", _float_or_zero, 0.0),
         ("Fee Cost Basis USD", "fee_cost_basis_usd", _float_or_zero, 0.0),
+        ("To Address", "to_address", _identity, ""),
+        ("Category", "category", _identity, ""),
     ]
 
     @property

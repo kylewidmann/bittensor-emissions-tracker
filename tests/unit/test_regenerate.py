@@ -277,3 +277,17 @@ def test_regenerate_keeps_hand_entered_categories(
 
     redone = [e for e in tracker.expenses if e.timestamp >= start_time]
     assert [e.category for e in redone] == ["Computer - Hosting"] * len(in_period)
+
+
+def test_resume_points_never_fall_inside_the_frozen_period(contract_tracker):
+    """Regression: a ledger whose last sale was in November resumed disposals
+    there and re-recorded a filed-year transfer."""
+    contract_tracker.config.frozen_through = "2025-12-31"
+    frozen_until = contract_tracker.config.frozen_until_timestamp
+    contract_tracker.last_disposal_timestamp = frozen_until - 50 * 86400
+    contract_tracker.last_staking_income_timestamp = frozen_until + 86400
+
+    contract_tracker._clamp_resume_points_to_freeze()
+
+    assert contract_tracker.last_disposal_timestamp == frozen_until - 1
+    assert contract_tracker.last_staking_income_timestamp == frozen_until + 86400

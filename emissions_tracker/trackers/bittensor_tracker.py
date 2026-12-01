@@ -2,12 +2,13 @@ import time
 from abc import abstractmethod
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Any, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 import backoff
 
 from emissions_tracker.clients.price import PriceClient
 from emissions_tracker.clients.wallet import WalletClientInterface
+from emissions_tracker.config import TrackerSettings, WaveAccountSettings
 from emissions_tracker.exceptions import DuplicateExtrinsicError, PriceNotAvailableError
 from emissions_tracker.models import (
     AlphaLot,
@@ -130,6 +131,24 @@ def _is_rate_limit_error(e: Exception) -> bool:
 
 
 class BittensorTracker:
+    # Set by each subclass's _initialize(); declared here so shared logic is typed.
+    config: TrackerSettings
+    wave_config: WaveAccountSettings
+    coldkey_ss58: str
+    hotkey_ss58: str
+    brokerage_ss58: str
+    subnet_id: int
+    alpha_lots: List[AlphaLot]
+    tao_lots: List[TaoLot]
+    sales: List[AlphaSale]
+    transfers: List[TaoTransfer]
+    last_staking_income_timestamp: int
+    last_income_timestamp: int
+    last_disposal_timestamp: int
+    _next_alpha_lot_id: Callable[[], str]
+    _next_tao_lot_id: Callable[[], str]
+    _next_sale_id: Callable[[], str]
+    _next_transfer_id: Callable[[], str]
 
     def __init__(
         self,
@@ -145,6 +164,15 @@ class BittensorTracker:
 
     @abstractmethod
     def run(self, start_time: int, end_time: Optional[int] = None): ...
+
+    def _emission_source(self, hotkey: str, default: SourceType) -> SourceType:
+        """Source type for emissions earned on ``hotkey`` (subclasses refine)."""
+        return default
+
+    def _incentive_hotkeys(self) -> List[str]:
+        """Hotkeys whose position grows without stake events (a miner's own
+        incentive). The empty-position plausibility guard doesn't apply."""
+        return []
 
     def _tracked_hotkeys(self) -> List[str]:
         """Hotkeys whose positions this ledger tracks.
@@ -620,8 +648,79 @@ class BittensorTracker:
             )
 
         self._reset_regen_timestamps(start_time)
+        self._clamp_resume_points_to_freeze()
 
         print("✓ Regenerate complete\n")
+
+    @staticmethod
+    def _check_uncategorized_transfers_out(
+        transfer_records: List[dict], start_ts: int, end_ts: int, period_name: str
+    ) -> None:
+        """Refuse to journal TAO sent somewhere other than the brokerage until
+        it has a Category (the account its value is debited to)."""
+        missing = [
+            r
+            for r in transfer_records
+            if start_ts <= int(r.get("Timestamp") or 0) < end_ts
+            and str(r.get("To Address") or "").strip()
+            and not str(r.get("Category") or "").strip()
+        ]
+        if missing:
+            for r in missing:
+                print(
+                    f"  - {r.get('Transfer ID')} ({r.get('Date')}): "
+                    f"{r.get('TAO Amount')} TAO to {str(r.get('To Address'))[:8]}..."
+                )
+            raise ValueError(
+                f"Cannot generate journal entries for {period_name}: "
+                f"{len(missing)} uncategorized TAO transfer(s). Fill in the "
+                "Category column in the TAO Transfers sheet."
+            )
+
+    @staticmethod
+    def _check_uncategorized_transfers_in_income(
+        income_records: List[dict], start_ts: int, end_ts: int, period_name: str
+    ) -> None:
+        """Refuse to journal inbound ALPHA from an unknown sender until it has a
+        Category (income account, equity, etc.); it would otherwise be skipped."""
+        missing = [
+            r
+            for r in income_records
+            if start_ts <= int(r.get("Timestamp") or 0) < end_ts
+            and r.get("Source Type") == SourceType.TRANSFER_IN.value
+            and not str(r.get("Category") or "").strip()
+        ]
+        if missing:
+            for r in missing:
+                print(
+                    f"  - {r.get('Lot ID')} ({r.get('Date')}): "
+                    f"{r.get('Alpha Quantity')} ALPHA from {str(r.get('Transfer Address'))[:8]}..."
+                )
+            raise ValueError(
+                f"Cannot generate journal entries for {period_name}: "
+                f"{len(missing)} uncategorized ALPHA transfer(s) in. Fill in the "
+                "Category column on those Income rows."
+            )
+
+    def _clamp_resume_points_to_freeze(self) -> None:
+        """Never resume processing inside the filed (frozen) period.
+
+        Resume points are derived from the newest record of each kind; when a
+        ledger's last record of some kind is well before the freeze boundary
+        (e.g. one sale in November), processing would otherwise restart in the
+        filed year and record events there.
+        """
+        frozen_until = self.config.frozen_until_timestamp
+        if frozen_until is None:
+            return
+        for name, value in list(vars(self).items()):
+            if (
+                name.startswith("last_")
+                and name.endswith("_timestamp")
+                and isinstance(value, int)
+                and value < frozen_until - 1
+            ):
+                setattr(self, name, frozen_until - 1)
 
     def _categorized_items(self) -> list:
         """In-memory records that carry a hand-entered Category."""
@@ -629,6 +728,7 @@ class BittensorTracker:
             *self.alpha_lots,
             *getattr(self, "expenses", []),
             *getattr(self, "deposits", []),
+            *self.transfers,
         ]
 
     def _categories_from(self, start_time: int) -> dict:
@@ -668,6 +768,7 @@ class BittensorTracker:
             self.transfers_in.clear()
         self._load_all_data_from_sheets()
         self._load_state()
+        self._clamp_resume_points_to_freeze()
         self._load_counters()
         print("  ✓ Reloaded state from sheets")
 
@@ -846,15 +947,16 @@ class BittensorTracker:
                 f"No fee transfer found for extrinsic {undelegate.extrinsic_id} "
                 f"at block {undelegate.block_number}. This indicates a data integrity issue."
             )
-        # When a fee transfer exists, it is an actual TAO outflow tied to the
-        # undelegation and reduces the TAO that reaches the wallet. When it does
-        # not (unstaking to your own coldkey — all mining sales), the only fee is
-        # the extrinsic fee, which is paid from the free balance and is NOT
-        # deducted from the unstaked TAO. Subtracting it here understated every
-        # TAO lot and drained the lot pool over time.
-        fee_amount = (
-            fee_transfer.amount_rao + fee_transfer.fee_rao if fee_transfer else 0
-        )
+        # TAO network fee for the sale. A batched sale carries it on its fee
+        # transfer (amount + the extrinsic's fee). A plain unstake has no such
+        # transfer: its extrinsic fee is paid from free TAO, so look it up and
+        # deduct it here; ignoring it let the TAO books drift above the chain.
+        if fee_transfer:
+            fee_amount = fee_transfer.amount_rao + fee_transfer.fee_rao
+        elif undelegate.extrinsic_id:
+            fee_amount = self.wallet_client.get_extrinsic_fee(undelegate.extrinsic_id)
+        else:
+            fee_amount = 0
 
         # The protocol charges its swap fee in ALPHA on top of the ALPHA sold
         # (TaoStats reports it as the unstake ``fee``), so the position gives
@@ -952,11 +1054,22 @@ class BittensorTracker:
 
         return sale, tao_lot
 
-    def _create_tao_transfer(self, transfer: TaoStatsTransfer) -> TaoTransfer:
-        """Create TaoTransfer record from a transfer event to brokerage.
+    def _create_tao_transfer(
+        self,
+        transfer: TaoStatsTransfer,
+        category: Optional[str] = None,
+        usd_proceeds: Optional[float] = None,
+        notes: Optional[str] = None,
+    ) -> TaoTransfer:
+        """Create a TaoTransfer disposal for TAO leaving the wallet.
 
         Args:
-            transfer: Transfer event to brokerage
+            transfer: The outbound transfer
+            category: Account debited with the USD value. Defaults to the
+                exchange clearing account (brokerage transfers); pass "" for a
+                destination that must be categorized by hand.
+            usd_proceeds: Override the value (defaults to amount x TAO price)
+            notes: Override the notes
 
         Returns:
             TaoTransfer object
@@ -985,8 +1098,9 @@ class BittensorTracker:
                 f"(timestamp: {transfer.timestamp_unix})"
             )
 
-        # Calculate proceeds (only for the amount transferred to brokerage, not fees)
-        usd_proceeds = transfer.amount_tao * tao_price_usd
+        # Proceeds cover only the amount transferred, not the fee
+        if usd_proceeds is None:
+            usd_proceeds = transfer.amount_tao * tao_price_usd
 
         # Split cost basis proportionally between transfer and fee
         fee_cost_basis = (
@@ -995,8 +1109,11 @@ class BittensorTracker:
             else 0.0
         )
 
-        # Calculate gain/loss
-        realized_gain_loss = usd_proceeds - total_basis
+        # The fee's basis is expensed separately (Blockchain Fees), so the
+        # disposal's basis and gain cover only the TAO transferred. Including
+        # it here too deducted every transfer fee twice.
+        transferred_basis = total_basis - fee_cost_basis
+        realized_gain_loss = usd_proceeds - transferred_basis
 
         # Determine gain type (short-term if held < 1 year)
         oldest_lot_timestamp = min(c.acquisition_timestamp for c in consumed_lots)
@@ -1015,7 +1132,7 @@ class BittensorTracker:
             tao_amount=transfer.amount_tao,
             tao_price_usd=tao_price_usd,
             usd_proceeds=usd_proceeds,
-            cost_basis=total_basis,
+            cost_basis=transferred_basis,
             realized_gain_loss=realized_gain_loss,
             gain_type=gain_type,
             consumed_tao_lots=consumed_lots,
@@ -1024,7 +1141,14 @@ class BittensorTracker:
             total_outflow_tao=transfer.amount_tao + transfer.fee_tao,
             fee_tao=transfer.fee_tao,
             fee_cost_basis_usd=fee_cost_basis,
-            notes=f"TAO transfer to brokerage at block {transfer.block_number}",
+            to_address=transfer.to_address or "",
+            category=(
+                self.wave_config.transfer_proceeds_account
+                if category is None
+                else category
+            ),
+            notes=notes
+            or f"TAO transfer to brokerage at block {transfer.block_number}",
         )
 
         return tao_transfer
@@ -1032,6 +1156,62 @@ class BittensorTracker:
     # -------------------------------------------------------------------------
     # Staking Emissions Processing
     # -------------------------------------------------------------------------
+
+    def _convert_delegations_to_alpha_lots(
+        self, delegations: list[TaoStatsDelegation]
+    ) -> list[AlphaLot]:
+        """Turn inbound stake transfers into ALPHA lots.
+
+        Transfers from a known income source (``CONTRACT_INCOME_SOURCES``,
+        always including the smart contract) are tagged CONTRACT and labelled
+        with the payer. Any other sender (e.g. a test stake from another
+        wallet) is tagged TRANSFER_IN so it can be categorised by hand; either
+        way the lot keeps the staking-emission delta in sync.
+        """
+        # A stake whose counterparty is one of our own tracked hotkeys is a move
+        # between our positions (e.g. switching validators): the ALPHA is already
+        # in a lot, so it is neither income nor a transfer in.
+        transfer_delegations = [
+            d
+            for d in delegations
+            if d.action == StakeAction.STAKE
+            and d.coldkey == self.coldkey_ss58
+            and d.hotkey in self._tracked_hotkeys()
+            and d.transfer_address
+            and d.transfer_address not in self._tracked_hotkeys()
+        ]
+
+        alpha_lots = []
+        for d in transfer_delegations:
+            sender = d.transfer_address or ""
+            source_label = getattr(self, "income_sources", {}).get(sender)
+            if source_label:
+                source = SourceType.CONTRACT
+                note = f"Income from {source_label} on block {d.block_number}"
+            else:
+                source = SourceType.TRANSFER_IN
+                note = (
+                    f"Inbound alpha transfer from {sender[:8]}... "
+                    f"on block {d.block_number}"
+                )
+            alpha_lots.append(
+                AlphaLot(
+                    lot_id=self._next_alpha_lot_id(),
+                    timestamp=d.timestamp_unix,
+                    block_number=d.block_number,
+                    source_type=source,
+                    transfer_address=d.transfer_address,
+                    extrinsic_id=d.extrinsic_id,
+                    alpha_rao=d.alpha,
+                    alpha_rao_remaining=d.alpha,
+                    usd_fmv=d.usd,
+                    usd_per_alpha=d.alpha_price_in_usd or (d.usd / d.alpha_float),
+                    tao_equivalent=d.tao,
+                    notes=note,
+                )
+            )
+
+        return alpha_lots
 
     def _process_emissions(
         self,
@@ -1092,10 +1272,11 @@ class BittensorTracker:
             hotkey_lots = self._calculate_daily_emissions(
                 stake_balances, delegations, hotkey=hotkey
             )
+            hotkey_source = self._emission_source(hotkey, source_type)
             for lot in hotkey_lots:
-                lot.source_type = source_type
+                lot.source_type = hotkey_source
                 lot.notes = lot.notes.replace(
-                    "Staking emissions", f"{label.capitalize()} emissions"
+                    "Staking emissions", f"{hotkey_source.value} emissions"
                 )
                 if len(hotkeys) > 1:
                     lot.notes += f" (hotkey {hotkey[:8]}...)"
@@ -1249,6 +1430,7 @@ class BittensorTracker:
             # staked since; bound them by the larger of closing balance and inflow.
             if (
                 prev_day in filled_days
+                and hotkey not in self._incentive_hotkeys()
                 and emissions_alpha_rao
                 > MAX_EMISSION_FRACTION_AFTER_EMPTY
                 * max(current_balance.balance_as_alpha_rao, alpha_inflow_rao)
@@ -1364,6 +1546,12 @@ class BittensorTracker:
 
         # Step 3: Create disposal events from fetched data (subclass-specific)
         disposal_events = self._create_disposal_events(all_delegations, all_transfers)
+        assert disposal_end is not None
+        disposal_events.extend(
+            self._unlinked_extrinsic_cost_events(
+                disposal_start, disposal_end, all_delegations, all_transfers
+            )
+        )
 
         if not disposal_events:
             print("ℹ️  No new disposal events found")
@@ -1424,6 +1612,115 @@ class BittensorTracker:
         )
 
         return all_delegations, all_transfers
+
+    def _other_outbound_transfer_events(
+        self,
+        all_delegations: List[TaoStatsDelegation],
+        all_transfers: List[TaoStatsTransfer],
+    ) -> List[DisposalEvent]:
+        """TAO sent anywhere other than the brokerage, as disposals to categorize.
+
+        A transfer in the same extrinsic as an unstake is that sale's fee and is
+        handled by the sale. Everything else (a payment, funding another
+        wallet, a move to one of our own wallets) leaves the wallet and must be
+        recorded, or the books drift above the chain.
+        """
+        sale_extrinsics = {d.extrinsic_id for d in all_delegations}
+        events: List[DisposalEvent] = []
+        for t in all_transfers:
+            if (
+                t.from_address != self.coldkey_ss58
+                or t.to_address == self.brokerage_ss58
+                or t.extrinsic_id in sale_extrinsics
+            ):
+                continue
+            events.append(
+                DisposalEvent(
+                    timestamp=t.timestamp_unix,
+                    disposal_type=DisposalType.TRANSFER,
+                    event=t,
+                    process=lambda t=t: self._create_tao_transfer(
+                        t,
+                        category="",
+                        notes=(
+                            f"TAO sent to {t.to_address[:8]}... at block "
+                            f"{t.block_number}; set Category"
+                        ),
+                    ),
+                    extrinsic_id=t.extrinsic_id,
+                )
+            )
+        return events
+
+    def _unlinked_extrinsic_cost_events(
+        self,
+        start_time: int,
+        end_time: int,
+        all_delegations: List[TaoStatsDelegation],
+        all_transfers: List[TaoStatsTransfer],
+    ) -> List[DisposalEvent]:
+        """TAO spent by our own extrinsics that no sale or transfer accounts for.
+
+        Every extrinsic the coldkey signs pays a fee from free TAO, and some
+        also burn TAO (e.g. ``burned_register``). Sales and transfers carry
+        theirs; the rest (encrypted-submission wrappers, registrations, failed
+        transfers) would otherwise leave the books above the chain. Each is
+        recorded as a Blockchain Fees cost at the basis of the TAO consumed.
+        """
+        known = {d.extrinsic_id for d in all_delegations}
+        known |= {t.extrinsic_id for t in all_transfers}
+        for record in [
+            *self.sales,
+            *getattr(self, "expenses", []),
+            *self.transfers,
+        ]:
+            if record.extrinsic_id:
+                known.add(record.extrinsic_id)
+
+        events: List[DisposalEvent] = []
+        for ext in self.wallet_client.get_signed_extrinsics(
+            self.coldkey_ss58, start_time, end_time
+        ):
+            ext_id = str(ext.get("id") or "")
+            if not ext_id or ext_id in known:
+                continue
+            withdrawn = self.wallet_client.get_extrinsic_withdrawn(
+                ext_id, self.coldkey_ss58
+            )
+            if withdrawn <= 0:
+                continue
+            name = ext.get("name") or "extrinsic"
+            status = "" if ext.get("success", True) else " (failed)"
+            cost = TaoStatsTransfer(
+                block_number=int(ext.get("block_number") or ext_id.split("-")[0]),
+                timestamp=str(ext["timestamp"]),
+                transaction_hash=str(ext.get("hash") or ""),
+                extrinsic_id=ext_id,
+                amount="0",
+                fee=str(withdrawn),
+                from_address=self.coldkey_ss58,
+                to_address="",
+            )
+            events.append(
+                DisposalEvent(
+                    timestamp=cost.timestamp_unix,
+                    disposal_type=DisposalType.TRANSFER,
+                    event=cost,
+                    process=lambda cost=cost, name=name, status=status: self._create_tao_transfer(
+                        cost,
+                        category=self.wave_config.blockchain_fee_account,
+                        notes=(
+                            f"On-chain cost of {name}{status} at block "
+                            f"{cost.block_number}: {cost.fee_rao} RAO withdrawn "
+                            "(fee, plus any burn)"
+                        ),
+                    ),
+                    extrinsic_id=ext_id,
+                )
+            )
+        if events:
+            print(f"  {len(events)} extrinsics with otherwise unrecorded TAO costs")
+        return events
 
     @abstractmethod
     def _create_disposal_events(

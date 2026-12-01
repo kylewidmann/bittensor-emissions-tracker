@@ -100,6 +100,7 @@ class PaymentTracker(BittensorTracker):
 
         # Derive state from loaded data (no additional API calls)
         self._load_state()
+        self._clamp_resume_points_to_freeze()
         self._load_counters()
 
     def _init_sheets(self):
@@ -375,6 +376,10 @@ class PaymentTracker(BittensorTracker):
                     )
                 )
 
+        disposal_events.extend(
+            self._other_outbound_transfer_events(all_delegations, all_transfers)
+        )
+
         return disposal_events
 
     # -------------------------------------------------------------------------
@@ -454,6 +459,9 @@ class PaymentTracker(BittensorTracker):
         self._check_uncategorized_deposits(
             deposit_records, start_ts, end_ts, year_month
         )
+        self._check_uncategorized_transfers_out(
+            transfer_records, start_ts, end_ts, year_month
+        )
 
         entries, summary = aggregate_monthly_journal_entries(
             year_month,
@@ -492,6 +500,12 @@ class PaymentTracker(BittensorTracker):
         year_end = datetime(year + 1, 1, 1, tzinfo=timezone.utc)
         self._check_uncategorized_deposits(
             deposit_records,
+            int(year_start.timestamp()),
+            int(year_end.timestamp()),
+            str(year),
+        )
+        self._check_uncategorized_transfers_out(
+            transfer_records,
             int(year_start.timestamp()),
             int(year_end.timestamp()),
             str(year),

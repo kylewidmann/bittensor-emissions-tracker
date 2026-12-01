@@ -136,6 +136,13 @@ class MockTaoStatsClient(WalletClientInterface, PriceClient):
             and b.coldkey == coldkey
         ]
 
+    def get_signed_extrinsics(self, address: str, start_time: int, end_time: int):
+        """No fee-only extrinsics in the fixture data unless a test adds some."""
+        return list(getattr(self, "signed_extrinsics", []))
+
+    def get_extrinsic_withdrawn(self, extrinsic_id: str, who: str) -> int:
+        return int(getattr(self, "extrinsic_withdrawn", {}).get(extrinsic_id, 0))
+
     def get_extrinsic_fee(self, extrinsic_id: str) -> int:
         """Transaction fee in RAO for an extrinsic (configured per test)."""
         return int(self.extrinsic_fees.get(extrinsic_id, 0))

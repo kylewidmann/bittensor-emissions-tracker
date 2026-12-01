@@ -69,6 +69,9 @@ class MiningTracker(BittensorTracker):
             self.config.miner_coldkey_ss58 or self.config.payout_coldkey_ss58
         )
         self.sheet_id = self.config.mining_tracker_sheet_id
+        # Miner hotkey plus any validators the miner coldkey delegates to; all
+        # positions share one pool of ALPHA lots.
+        self.hotkeys = self.config.mining_hotkeys
 
         # Wallet addresses (from config)
         self.brokerage_ss58 = self.config.brokerage_ss58
@@ -76,6 +79,8 @@ class MiningTracker(BittensorTracker):
 
         print(f"Initializing Mining tracker:")
         print(f"  Miner Hotkey: {self.hotkey_ss58}")
+        if len(self.hotkeys) > 1:
+            print(f"  Also tracking: {', '.join(self.hotkeys[1:])}")
         print(f"  Coldkey: {self.coldkey_ss58}")
         print(f"  Brokerage: {self.brokerage_ss58}")
 
@@ -113,6 +118,7 @@ class MiningTracker(BittensorTracker):
 
         # Derive state from loaded data (no additional API calls)
         self._load_state()
+        self._clamp_resume_points_to_freeze()
         self._load_counters()
 
     def _init_sheets(self):
@@ -133,11 +139,28 @@ class MiningTracker(BittensorTracker):
         self.last_income_timestamp = 0
         self.last_disposal_timestamp = 0
 
-        if self.alpha_lots:
+        self.last_transfer_in_timestamp = 0
+        emission_lots = [
+            lot
+            for lot in self.alpha_lots
+            if lot.source_type in (SourceType.MINING, SourceType.STAKING)
+        ]
+        if emission_lots:
             self.last_staking_income_timestamp = max(
-                l.timestamp for l in self.alpha_lots
+                lot.timestamp for lot in emission_lots
             )
-            self.last_income_timestamp = self.last_staking_income_timestamp
+        transfer_in_lots = [
+            lot for lot in self.alpha_lots if lot.source_type == SourceType.TRANSFER_IN
+        ]
+        if transfer_in_lots:
+            self.last_transfer_in_timestamp = max(
+                lot.timestamp for lot in transfer_in_lots
+            )
+        else:
+            # No inbound transfers recorded yet: scan from where emissions resume.
+            self.last_transfer_in_timestamp = self.last_staking_income_timestamp
+        if self.alpha_lots:
+            self.last_income_timestamp = max(lot.timestamp for lot in self.alpha_lots)
 
         disposal_timestamps = [0]
         if self.sales:
@@ -161,6 +184,8 @@ class MiningTracker(BittensorTracker):
         cutoff = start_time - 1
         if self.last_staking_income_timestamp >= start_time:
             self.last_staking_income_timestamp = cutoff
+        if self.last_transfer_in_timestamp >= start_time:
+            self.last_transfer_in_timestamp = cutoff
         if self.last_income_timestamp >= start_time:
             self.last_income_timestamp = cutoff
         if self.last_disposal_timestamp >= start_time:
@@ -268,6 +293,47 @@ class MiningTracker(BittensorTracker):
     # Main Processing
     # -------------------------------------------------------------------------
 
+    def _emission_source(self, hotkey: str, default: SourceType) -> SourceType:
+        """The miner hotkey earns mining incentive; delegations earn staking."""
+        return SourceType.MINING if hotkey == self.hotkey_ss58 else SourceType.STAKING
+
+    def _incentive_hotkeys(self) -> List[str]:
+        return [self.hotkey_ss58]
+
+    def process_inbound_transfers(
+        self, start_time: Optional[int] = None, end_time: Optional[int] = None
+    ) -> list:
+        """ALPHA staked to us by another coldkey becomes a TRANSFER_IN lot.
+
+        Without it the position grows by ALPHA no lot accounts for, and later
+        sales come up short. The lot's Category (income account, equity, ...)
+        is filled in by hand before journaling.
+        """
+        start_time, end_time = self._resolve_time_window(
+            "inbound transfers", self.last_transfer_in_timestamp, start_time, end_time
+        )
+        if start_time is None or end_time is None:
+            return []
+        events = []
+        for hotkey in self.hotkeys:
+            events.extend(
+                self.wallet_client.get_delegations(
+                    netuid=self.subnet_id,
+                    hotkey=hotkey,
+                    coldkey=self.coldkey_ss58,
+                    start_time=start_time,
+                    end_time=end_time,
+                    is_transfer=True,
+                )
+            )
+        events.sort(key=lambda d: d.timestamp_unix)
+        lots = self._convert_delegations_to_alpha_lots(events)
+        if lots:
+            self.alpha_lots.extend(lots)
+            self.last_transfer_in_timestamp = max(lot.timestamp for lot in lots)
+            print(f"\n✓ Created {len(lots)} inbound ALPHA transfer lots (set Category)")
+        return lots
+
     def process_mining_emissions(
         self, start_time: Optional[int] = None, end_time: Optional[int] = None
     ) -> list:
@@ -290,6 +356,8 @@ class MiningTracker(BittensorTracker):
         """
         # Phase 1: Process mining emissions (creates ALPHA lots)
         self.process_mining_emissions(start_time=start_time, end_time=end_time)
+
+        self.process_inbound_transfers(start_time=start_time, end_time=end_time)
 
         # Phase 2: Process all disposals chronologically
         self.process_disposals(start_time=start_time, end_time=end_time)
@@ -353,6 +421,10 @@ class MiningTracker(BittensorTracker):
                     )
                 )
 
+        disposal_events.extend(
+            self._other_outbound_transfer_events(all_delegations, all_transfers)
+        )
+
         return disposal_events
 
     # -------------------------------------------------------------------------
@@ -392,6 +464,13 @@ class MiningTracker(BittensorTracker):
         sales_records = self.sales_sheet.get_all_records()
         transfer_records = self.transfers_sheet.get_all_records()
         deposit_records = self.deposits_sheet.get_all_records()
+
+        self._check_uncategorized_transfers_out(
+            transfer_records, start_ts, end_ts, year_month
+        )
+        self._check_uncategorized_transfers_in_income(
+            income_records, start_ts, end_ts, year_month
+        )
 
         entries, summary = aggregate_monthly_journal_entries(
             year_month,
@@ -433,6 +512,15 @@ class MiningTracker(BittensorTracker):
         transfer_records = self.transfers_sheet.get_all_records()
         deposit_records = self.deposits_sheet.get_all_records()
         print("✓ Data loaded\n")
+
+        year_start_ts = int(datetime(year, 1, 1, tzinfo=timezone.utc).timestamp())
+        year_end_ts = int(datetime(year + 1, 1, 1, tzinfo=timezone.utc).timestamp())
+        self._check_uncategorized_transfers_out(
+            transfer_records, year_start_ts, year_end_ts, str(year)
+        )
+        self._check_uncategorized_transfers_in_income(
+            income_records, year_start_ts, year_end_ts, str(year)
+        )
 
         all_entries = []
         all_rows = []

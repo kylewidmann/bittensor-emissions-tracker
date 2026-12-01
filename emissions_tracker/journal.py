@@ -347,8 +347,14 @@ def aggregate_monthly_journal_entries(
 
         summary["transfer_gain"] += gain_loss
 
+        # Kraken transfers clear against exchange proceeds; any other
+        # destination is debited to its hand-entered Category.
+        proceeds_account = (
+            str(xfer.get("Category") or "").strip()
+            or wave_config.transfer_proceeds_account
+        )
         _add_amount(
-            wave_config.transfer_proceeds_account,
+            proceeds_account,
             "debit",
             proceeds,
             f"Transfer {transfer_id}: USD proceeds ${proceeds:.2f}",

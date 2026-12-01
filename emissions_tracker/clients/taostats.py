@@ -162,6 +162,36 @@ class TaoStatsAPIClient(WalletClientInterface, PriceClient):
             raise ValueError(f"Extrinsic {extrinsic_id} not found on TaoStats")
         return int(data[0].get("fee") or 0)
 
+    def get_signed_extrinsics(
+        self, address: str, start_time: int, end_time: int
+    ) -> List[Dict[str, Any]]:
+        """Extrinsics signed by ``address`` (GET /v1/extrinsics?signer_address=).
+
+        Each item has ``id``, ``name``, ``block_number``, ``timestamp``, ``fee``
+        and ``success``.
+        """
+        params = {
+            "signer_address": address,
+            "timestamp_start": start_time,
+            "timestamp_end": end_time,
+            **_ORDER_ASC,
+        }
+        return self._fetch_with_pagination(
+            f"{self.base_url}/extrinsics", params, context="signed_extrinsics"
+        )
+
+    def get_extrinsic_withdrawn(self, extrinsic_id: str, who: str) -> int:
+        """Total TAO (RAO) withdrawn from ``who`` by an extrinsic: its fee plus
+        anything burned (e.g. a registration), from its Balances.Withdraw events."""
+        events = self._fetch_with_pagination(
+            f"{self.base_url}/events", {"extrinsic_id": extrinsic_id}, context="events"
+        )
+        return sum(
+            int((e.get("args") or {}).get("amount") or 0)
+            for e in events
+            if e.get("name") == "Withdraw" and (e.get("args") or {}).get("who") == who
+        )
+
     def get_stake_balance_history(
         self, netuid: int, hotkey: str, coldkey: str, start_time: int, end_time: int
     ) -> List[TaoStatsStakeBalance]:

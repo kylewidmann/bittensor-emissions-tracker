@@ -59,6 +59,15 @@ class TrackerSettings(BaseSettings):
         description="Miner coldkey for mining emissions tracking (if different from payout_coldkey_ss58)",
     )
 
+    mining_hotkeys_raw: Optional[str] = Field(
+        None,
+        alias="MINING_HOTKEYS_SS58",
+        description=(
+            "Comma-separated additional hotkeys the miner coldkey stakes on (e.g. "
+            "validators it delegates to). MINER_HOTKEY_SS58 is always included."
+        ),
+    )
+
     # Payment tracker addresses (optional)
     payment_coldkey_ss58: str = Field(
         None,
@@ -134,6 +143,14 @@ class TrackerSettings(BaseSettings):
             h.strip() for h in (self.contract_hotkeys_raw or "").split(",") if h.strip()
         ]
         return list(dict.fromkeys([self.validator_ss58, *extra]))
+
+    @property
+    def mining_hotkeys(self) -> List[str]:
+        """Hotkeys tracked by the mining ledger, miner hotkey first."""
+        extra = [
+            h.strip() for h in (self.mining_hotkeys_raw or "").split(",") if h.strip()
+        ]
+        return list(dict.fromkeys([self.miner_hotkey_ss58, *extra]))
 
     @property
     def contract_income_sources(self) -> Dict[str, str]:

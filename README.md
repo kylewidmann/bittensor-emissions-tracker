@@ -63,6 +63,9 @@ export CONTRACT_INCOME_SOURCES='{"payer-address": "OpCo multisig"}'
 # Mining Tracker (optional - only if tracking mining)
 export MINER_HOTKEY_SS58="your-miner-hotkey"
 export MINING_TRACKER_SHEET_ID="your-mining-google-sheet-id"
+# Optional: validators the miner coldkey also delegates to (comma-separated).
+# Their emissions are booked as Staking income in the mining ledger.
+export MINING_HOTKEYS_SS58="validator-hotkey-1,validator-hotkey-2"
 ```
 
 ### 3. Set Up Google Sheets
@@ -201,6 +204,24 @@ surviving disposals' consumed-lot records, and hand-entered categories on
 recreated rows are carried over. Filed rows are never deleted or edited. The
 Journal Entries tab is not part of regenerate: remove the open year's rows and
 regenerate them with `--mode journal --year`.
+
+## Records That Need a Category
+
+The tracker books everything it can derive from the chain. A few things need an
+account chosen by hand (fill in the **Category** column) before journals can be
+generated; journal generation stops and lists them until you do:
+
+- **Expenses**: ALPHA sent to another coldkey (e.g. hosting payments).
+- **Transfer In** income rows: ALPHA staked to you by an unknown coldkey
+  (income account, equity, ...). Known payers in `CONTRACT_INCOME_SOURCES` are
+  booked as contract income automatically.
+- **TAO Transfers** to anywhere other than the brokerage: payments, funding
+  another wallet, moves to one of your own wallets. Brokerage transfers and
+  on-chain fee costs are categorized automatically.
+
+Every TAO the wallet spends is recorded: sale and transfer fees, fees on
+extrinsics that move no funds (encrypted-submission wrappers, failed
+transactions) and burns such as `burned_register`, all as Blockchain Fees.
 
 ## Wave Accounting Integration
 

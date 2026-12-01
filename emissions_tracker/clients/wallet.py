@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from emissions_tracker.models import (
     StakeAction,
@@ -75,6 +75,17 @@ class WalletClientInterface(ABC):
         Needed where the fee is not carried on a transfer record, e.g. a
         ``transfer_stake`` whose fee comes out of the signer's free TAO.
         """
+
+    @abstractmethod
+    def get_signed_extrinsics(
+        self, address: str, start_time: int, end_time: int
+    ) -> List[Dict[str, Any]]:
+        """Extrinsics signed by ``address`` (dicts with id, name, block_number,
+        timestamp, fee, success)."""
+
+    @abstractmethod
+    def get_extrinsic_withdrawn(self, extrinsic_id: str, who: str) -> int:
+        """TAO (RAO) an extrinsic withdrew from ``who``: fee plus any burn."""
 
     @abstractmethod
     def get_stake_balance_history(

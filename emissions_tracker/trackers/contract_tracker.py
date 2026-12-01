@@ -16,7 +16,6 @@ from emissions_tracker.models import (
     JournalEntry,
     LotStatus,
     SourceType,
-    StakeAction,
     TaoDeposit,
     TaoLot,
     TaoLotRow,
@@ -116,6 +115,7 @@ class ContractTracker(BittensorTracker):
 
         # Derive state from loaded data (no additional API calls)
         self._load_state()
+        self._clamp_resume_points_to_freeze()
         self._load_counters()
 
     # -------------------------------------------------------------------------
@@ -583,6 +583,10 @@ class ContractTracker(BittensorTracker):
                     )
                 )
 
+        disposal_events.extend(
+            self._other_outbound_transfer_events(all_delegations, all_transfers)
+        )
+
         return disposal_events
 
     def process_contract_income(
@@ -649,62 +653,6 @@ class ContractTracker(BittensorTracker):
             print(f"\n✓ Created {' + '.join(parts)} lots")
         else:
             print("ℹ️  No new contract income found")
-
-        return alpha_lots
-
-    def _convert_delegations_to_alpha_lots(
-        self, delegations: list[TaoStatsDelegation]
-    ) -> list[AlphaLot]:
-        """Turn inbound stake transfers into ALPHA lots.
-
-        Transfers from a known income source (``CONTRACT_INCOME_SOURCES``,
-        always including the smart contract) are tagged CONTRACT and labelled
-        with the payer. Any other sender (e.g. a test stake from another
-        wallet) is tagged TRANSFER_IN so it can be categorised by hand; either
-        way the lot keeps the staking-emission delta in sync.
-        """
-        # A stake whose counterparty is one of our own tracked hotkeys is a move
-        # between our positions (e.g. switching validators): the ALPHA is already
-        # in a lot, so it is neither income nor a transfer in.
-        transfer_delegations = [
-            d
-            for d in delegations
-            if d.action == StakeAction.STAKE
-            and d.coldkey == self.coldkey_ss58
-            and d.hotkey in self.hotkeys
-            and d.transfer_address
-            and d.transfer_address not in self.hotkeys
-        ]
-
-        alpha_lots = []
-        for d in transfer_delegations:
-            sender = d.transfer_address or ""
-            source_label = self.income_sources.get(sender)
-            if source_label:
-                source = SourceType.CONTRACT
-                note = f"Income from {source_label} on block {d.block_number}"
-            else:
-                source = SourceType.TRANSFER_IN
-                note = (
-                    f"Inbound alpha transfer from {sender[:8]}... "
-                    f"on block {d.block_number}"
-                )
-            alpha_lots.append(
-                AlphaLot(
-                    lot_id=self._next_alpha_lot_id(),
-                    timestamp=d.timestamp_unix,
-                    block_number=d.block_number,
-                    source_type=source,
-                    transfer_address=d.transfer_address,
-                    extrinsic_id=d.extrinsic_id,
-                    alpha_rao=d.alpha,
-                    alpha_rao_remaining=d.alpha,
-                    usd_fmv=d.usd,
-                    usd_per_alpha=d.alpha_price_in_usd,
-                    tao_equivalent=d.tao,
-                    notes=note,
-                )
-            )
 
         return alpha_lots
 
@@ -1132,6 +1080,9 @@ class ContractTracker(BittensorTracker):
         self._check_uncategorized_deposits(
             deposit_records, start_ts, end_ts, year_month
         )
+        self._check_uncategorized_transfers_out(
+            transfer_records, start_ts, end_ts, year_month
+        )
 
         entries, summary = aggregate_monthly_journal_entries(
             year_month,
@@ -1190,6 +1141,12 @@ class ContractTracker(BittensorTracker):
         )
         self._check_uncategorized_deposits(
             deposit_records,
+            int(year_start.timestamp()),
+            int(year_end.timestamp()),
+            str(year),
+        )
+        self._check_uncategorized_transfers_out(
+            transfer_records,
             int(year_start.timestamp()),
             int(year_end.timestamp()),
             str(year),
