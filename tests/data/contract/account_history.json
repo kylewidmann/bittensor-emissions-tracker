@@ -9,10 +9,7 @@
   },
   "data": [
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1895124,
       "timestamp": "2025-12-31T23:59:48.001Z",
@@ -30,10 +27,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1887926,
       "timestamp": "2025-12-30T23:59:48.001Z",
@@ -51,10 +45,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1880731,
       "timestamp": "2025-12-29T23:59:48Z",
@@ -72,10 +63,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1873531,
       "timestamp": "2025-12-28T23:59:48Z",
@@ -93,10 +81,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1866331,
       "timestamp": "2025-12-27T23:59:48Z",
@@ -114,10 +99,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1859132,
       "timestamp": "2025-12-26T23:59:48Z",
@@ -135,10 +117,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1851932,
       "timestamp": "2025-12-25T23:59:48Z",
@@ -156,10 +135,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1844744,
       "timestamp": "2025-12-24T23:59:48.001Z",
@@ -177,10 +153,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1837545,
       "timestamp": "2025-12-23T23:59:48.001Z",
@@ -198,10 +171,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1830345,
       "timestamp": "2025-12-22T23:59:48Z",
@@ -219,10 +189,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1823153,
       "timestamp": "2025-12-21T23:59:48.001Z",
@@ -240,10 +207,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1815954,
       "timestamp": "2025-12-20T23:59:48Z",
@@ -261,10 +225,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1808755,
       "timestamp": "2025-12-19T23:59:48Z",
@@ -282,10 +243,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1801555,
       "timestamp": "2025-12-18T23:59:48Z",
@@ -303,10 +261,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1794357,
       "timestamp": "2025-12-17T23:59:48.001Z",
@@ -324,10 +279,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1787161,
       "timestamp": "2025-12-16T23:59:48.001Z",
@@ -345,10 +297,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1779961,
       "timestamp": "2025-12-15T23:59:48Z",
@@ -366,10 +315,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1772770,
       "timestamp": "2025-12-14T23:59:48Z",
@@ -387,10 +333,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1765570,
       "timestamp": "2025-12-13T23:59:48.001Z",
@@ -408,10 +351,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1758370,
       "timestamp": "2025-12-12T23:59:48Z",
@@ -429,10 +369,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1751170,
       "timestamp": "2025-12-11T23:59:48Z",
@@ -450,10 +387,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1743970,
       "timestamp": "2025-12-10T23:59:48Z",
@@ -471,10 +405,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1736770,
       "timestamp": "2025-12-09T23:59:48Z",
@@ -492,10 +423,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1729598,
       "timestamp": "2025-12-08T23:59:48Z",
@@ -513,10 +441,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1722398,
       "timestamp": "2025-12-07T23:59:48Z",
@@ -534,10 +459,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1715198,
       "timestamp": "2025-12-06T23:59:48.001Z",
@@ -555,10 +477,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1707998,
       "timestamp": "2025-12-05T23:59:48Z",
@@ -576,10 +495,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1700831,
       "timestamp": "2025-12-04T23:59:48.001Z",
@@ -597,10 +513,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1693697,
       "timestamp": "2025-12-03T23:59:48.001Z",
@@ -618,10 +531,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1686516,
       "timestamp": "2025-12-02T23:59:48Z",
@@ -639,10 +549,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1679320,
       "timestamp": "2025-12-01T23:59:48Z",
@@ -660,10 +567,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1672121,
       "timestamp": "2025-11-30T23:59:48Z",
@@ -681,10 +585,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1664927,
       "timestamp": "2025-11-29T23:59:48.001Z",
@@ -702,10 +603,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1657732,
       "timestamp": "2025-11-28T23:59:48Z",
@@ -723,10 +621,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1650537,
       "timestamp": "2025-11-27T23:59:48Z",
@@ -744,10 +639,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1643340,
       "timestamp": "2025-11-26T23:59:48.001Z",
@@ -765,10 +657,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1636152,
       "timestamp": "2025-11-25T23:59:48Z",
@@ -786,10 +675,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1628962,
       "timestamp": "2025-11-24T23:59:48Z",
@@ -807,10 +693,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1621763,
       "timestamp": "2025-11-23T23:59:48Z",
@@ -828,10 +711,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1614563,
       "timestamp": "2025-11-22T23:59:48Z",
@@ -849,10 +729,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1607363,
       "timestamp": "2025-11-21T23:59:48Z",
@@ -870,10 +747,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1600164,
       "timestamp": "2025-11-20T23:59:48Z",
@@ -891,10 +765,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1592965,
       "timestamp": "2025-11-19T23:59:48Z",
@@ -912,10 +783,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1585776,
       "timestamp": "2025-11-18T23:59:48Z",
@@ -933,10 +801,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1578576,
       "timestamp": "2025-11-17T23:59:48Z",
@@ -954,10 +819,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1571377,
       "timestamp": "2025-11-16T23:59:48Z",
@@ -975,10 +837,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1564178,
       "timestamp": "2025-11-15T23:59:48Z",
@@ -996,10 +855,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1556978,
       "timestamp": "2025-11-14T23:59:48Z",
@@ -1017,10 +873,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1549779,
       "timestamp": "2025-11-13T23:59:48.001Z",
@@ -1038,10 +891,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1542579,
       "timestamp": "2025-11-12T23:59:48Z",
@@ -1059,10 +909,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1535380,
       "timestamp": "2025-11-11T23:59:48Z",
@@ -1080,10 +927,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1528180,
       "timestamp": "2025-11-10T23:59:48.001Z",
@@ -1101,10 +945,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1520980,
       "timestamp": "2025-11-09T23:59:48Z",
@@ -1122,10 +963,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1513788,
       "timestamp": "2025-11-08T23:59:48.001Z",
@@ -1143,10 +981,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1506588,
       "timestamp": "2025-11-07T23:59:48Z",
@@ -1164,10 +999,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1499402,
       "timestamp": "2025-11-06T23:59:48Z",
@@ -1185,10 +1017,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1492204,
       "timestamp": "2025-11-05T23:59:48Z",
@@ -1206,10 +1035,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1485005,
       "timestamp": "2025-11-04T23:59:48Z",
@@ -1227,10 +1053,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1477808,
       "timestamp": "2025-11-03T23:59:48Z",
@@ -1248,10 +1071,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1470608,
       "timestamp": "2025-11-02T23:59:48Z",
@@ -1269,10 +1089,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1463408,
       "timestamp": "2025-11-01T23:59:48Z",
@@ -1290,10 +1107,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1456208,
       "timestamp": "2025-10-31T23:59:48.001Z",
@@ -1311,10 +1125,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1449018,
       "timestamp": "2025-10-30T23:59:48Z",
@@ -1332,10 +1143,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1441818,
       "timestamp": "2025-10-29T23:59:48Z",
@@ -1353,10 +1161,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1434618,
       "timestamp": "2025-10-28T23:59:48Z",
@@ -1374,10 +1179,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1427418,
       "timestamp": "2025-10-27T23:59:48Z",
@@ -1395,10 +1197,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1420218,
       "timestamp": "2025-10-26T23:59:48Z",
@@ -1416,10 +1215,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1413018,
       "timestamp": "2025-10-25T23:59:48Z",
@@ -1437,10 +1233,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1405818,
       "timestamp": "2025-10-24T23:59:48Z",
@@ -1458,10 +1251,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1398618,
       "timestamp": "2025-10-23T23:59:48.001Z",
@@ -1479,10 +1269,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1391418,
       "timestamp": "2025-10-22T23:59:48Z",
@@ -1500,10 +1287,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1384218,
       "timestamp": "2025-10-21T23:59:48Z",
@@ -1521,10 +1305,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1377018,
       "timestamp": "2025-10-20T23:59:48Z",
@@ -1542,10 +1323,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1369818,
       "timestamp": "2025-10-19T23:59:48Z",
@@ -1563,10 +1341,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1362636,
       "timestamp": "2025-10-18T23:59:48.001Z",
@@ -1584,10 +1359,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1355436,
       "timestamp": "2025-10-17T23:59:48Z",
@@ -1605,10 +1377,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1348237,
       "timestamp": "2025-10-16T23:59:48Z",
@@ -1626,10 +1395,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1341037,
       "timestamp": "2025-10-15T23:59:48Z",
@@ -1647,10 +1413,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1333837,
       "timestamp": "2025-10-14T23:59:48Z",
@@ -1668,10 +1431,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1326637,
       "timestamp": "2025-10-13T23:59:48.001Z",
@@ -1689,10 +1449,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1319437,
       "timestamp": "2025-10-12T23:59:48Z",
@@ -1710,10 +1467,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1312237,
       "timestamp": "2025-10-11T23:59:48Z",
@@ -1731,10 +1485,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1305037,
       "timestamp": "2025-10-10T23:59:48Z",
@@ -1752,10 +1503,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1297837,
       "timestamp": "2025-10-09T23:59:48Z",
@@ -1773,10 +1521,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1290637,
       "timestamp": "2025-10-08T23:59:48Z",
@@ -1794,10 +1539,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1283437,
       "timestamp": "2025-10-07T23:59:48Z",
@@ -1815,10 +1557,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1276237,
       "timestamp": "2025-10-06T23:59:48Z",
@@ -1836,10 +1575,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1269037,
       "timestamp": "2025-10-05T23:59:48Z",
@@ -1857,10 +1593,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1261837,
       "timestamp": "2025-10-04T23:59:48Z",
@@ -1878,10 +1611,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1254637,
       "timestamp": "2025-10-03T23:59:48Z",
@@ -1899,10 +1629,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1247437,
       "timestamp": "2025-10-02T23:59:48Z",
@@ -1920,10 +1647,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1240242,
       "timestamp": "2025-10-01T23:59:48Z",
@@ -1941,10 +1665,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1233044,
       "timestamp": "2025-09-30T23:59:48Z",
@@ -1962,10 +1683,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1225844,
       "timestamp": "2025-09-29T23:59:48.001Z",
@@ -1983,10 +1701,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1218644,
       "timestamp": "2025-09-28T23:59:48Z",
@@ -2004,10 +1719,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1211444,
       "timestamp": "2025-09-27T23:59:48Z",
@@ -2025,10 +1737,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1204244,
       "timestamp": "2025-09-26T23:59:48Z",
@@ -2046,10 +1755,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1197044,
       "timestamp": "2025-09-25T23:59:48Z",
@@ -2067,10 +1773,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1189844,
       "timestamp": "2025-09-24T23:59:48Z",
@@ -2088,10 +1791,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1182645,
       "timestamp": "2025-09-23T23:59:48Z",
@@ -2109,10 +1809,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1175447,
       "timestamp": "2025-09-22T23:59:48Z",
@@ -2130,10 +1827,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1168247,
       "timestamp": "2025-09-21T23:59:48Z",
@@ -2151,10 +1845,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1161047,
       "timestamp": "2025-09-20T23:59:48Z",
@@ -2172,10 +1863,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1153847,
       "timestamp": "2025-09-19T23:59:48Z",
@@ -2193,10 +1881,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1146647,
       "timestamp": "2025-09-18T23:59:48Z",
@@ -2214,10 +1899,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1139447,
       "timestamp": "2025-09-17T23:59:48Z",
@@ -2235,10 +1917,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1132247,
       "timestamp": "2025-09-16T23:59:48Z",
@@ -2256,10 +1935,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1125047,
       "timestamp": "2025-09-15T23:59:48Z",
@@ -2277,10 +1953,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1117847,
       "timestamp": "2025-09-14T23:59:48Z",
@@ -2298,10 +1971,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1110647,
       "timestamp": "2025-09-13T23:59:48Z",
@@ -2319,10 +1989,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1103447,
       "timestamp": "2025-09-12T23:59:48.001Z",
@@ -2340,10 +2007,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1096247,
       "timestamp": "2025-09-11T23:59:48Z",
@@ -2361,10 +2025,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1089047,
       "timestamp": "2025-09-10T23:59:48Z",
@@ -2382,10 +2043,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1081848,
       "timestamp": "2025-09-09T23:59:48Z",
@@ -2403,10 +2061,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1074648,
       "timestamp": "2025-09-08T23:59:48Z",
@@ -2424,10 +2079,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1067448,
       "timestamp": "2025-09-07T23:59:48Z",
@@ -2445,10 +2097,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1060248,
       "timestamp": "2025-09-06T23:59:48Z",
@@ -2466,10 +2115,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1053048,
       "timestamp": "2025-09-05T23:59:48Z",
@@ -2487,10 +2133,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1045848,
       "timestamp": "2025-09-04T23:59:48Z",
@@ -2508,10 +2151,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1038648,
       "timestamp": "2025-09-03T23:59:48.001Z",
@@ -2529,10 +2169,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1031448,
       "timestamp": "2025-09-02T23:59:48Z",
@@ -2550,10 +2187,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1024248,
       "timestamp": "2025-09-01T23:59:48Z",
@@ -2571,10 +2205,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1017048,
       "timestamp": "2025-08-31T23:59:48.001Z",
@@ -2592,10 +2223,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1009848,
       "timestamp": "2025-08-30T23:59:48Z",
@@ -2613,10 +2241,7 @@
       "coldkey_swap": null
     },
     {
-      "address": {
-        "ss58": "5FakeColdkey1111111111111111111111111111",
-        "hex": "0xcccc3333333333333333333333333333333333333333333333333333333333cc"
-      },
+      "address": "5FakeColdkey1111111111111111111111111111",
       "network": "finney",
       "block_number": 1002648,
       "timestamp": "2025-08-29T23:59:48Z",

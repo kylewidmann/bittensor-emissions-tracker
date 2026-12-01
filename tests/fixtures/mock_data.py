@@ -12,6 +12,7 @@ from emissions_tracker.models import (
     CostBasisMethod,
     LotStatus,
     SourceType,
+    StakeAction,
     TaoLot,
     TaoStatsAccountHistory,
     TaoStatsDelegation,
@@ -493,8 +494,8 @@ def compute_expected_contract_income_lots(
         end_ts: End timestamp (unix seconds)
         contract_address: Filter events for this contract address
         netuid: Subnet ID to filter by
-        delegate: Delegate (hotkey) address to filter by
-        nominator: Nominator (coldkey) address to filter by
+        hotkey: Hotkey address to filter by
+        coldkey: Coldkey address to filter by
 
     Returns:
         List of stake events matching contract income criteria
@@ -505,8 +506,8 @@ def compute_expected_contract_income_lots(
         end_ts: int,
         contract_address: str = TEST_SMART_CONTRACT_SS58,
         netuid: int = TEST_SUBNET_ID,
-        delegate: str = TEST_VALIDATOR_SS58,
-        nominator: str = TEST_PAYOUT_COLDKEY_SS58,
+        hotkey: str = TEST_VALIDATOR_SS58,
+        coldkey: str = TEST_PAYOUT_COLDKEY_SS58,
     ) -> List[AlphaLot]:
         filtered_events = filter_delegation_events_by_date_range(
             stake_events, start_ts, end_ts
@@ -515,16 +516,16 @@ def compute_expected_contract_income_lots(
             event
             for event in filtered_events
             if (
-                event.action == "DELEGATE"
+                event.action == StakeAction.STAKE
                 and event.netuid == netuid
-                and event.delegate.ss58 == delegate
-                and event.nominator.ss58 == nominator
+                and event.hotkey == hotkey
+                and event.coldkey == coldkey
                 and event.transfer_address
             )
         ]
         lots = []
         for e in transfer_income_events:
-            is_contract = e.transfer_address.ss58 == contract_address
+            is_contract = e.transfer_address == contract_address
             source = SourceType.CONTRACT if is_contract else SourceType.TRANSFER_IN
             lots.append(
                 AlphaLot(
@@ -539,9 +540,7 @@ def compute_expected_contract_income_lots(
                     usd_fmv=float(e.usd),
                     tao_equivalent=e.tao,
                     extrinsic_id=e.extrinsic_id,
-                    transfer_address=(
-                        e.transfer_address.ss58 if e.transfer_address else ""
-                    ),
+                    transfer_address=(e.transfer_address if e.transfer_address else ""),
                     status=LotStatus.OPEN,
                     source_type=source,
                 )
@@ -628,10 +627,10 @@ def compute_expected_expenses(
         expense_undelegates: list[TaoStatsDelegation] = []
         for e in stake_events:
             if (
-                e.action == "UNDELEGATE"
-                and e.is_transfer == True
+                e.action == StakeAction.UNSTAKE
+                and e.is_transfer
                 and e.transfer_address is not None
-                and e.transfer_address.ss58 != TEST_SMART_CONTRACT_SS58
+                and e.transfer_address != TEST_SMART_CONTRACT_SS58
                 and start_ts <= e.timestamp_unix <= end_ts
             ):
                 expense_undelegates.append(e)
@@ -681,7 +680,7 @@ def compute_expected_deposit_lots(
             t
             for t in transfer_events
             if t.to_address is not None
-            and t.to_address.ss58 == wallet_address
+            and t.to_address == wallet_address
             and start_ts <= t.timestamp_unix <= end_ts
         ]
 
@@ -706,7 +705,7 @@ def compute_expected_deposit_lots(
                     extrinsic_id=deposit.extrinsic_id or "",
                     status=LotStatus.OPEN,
                     notes=(
-                        f"Deposit from {deposit.from_address.ss58[:8]}..."
+                        f"Deposit from {deposit.from_address[:8]}..."
                         if deposit.from_address
                         else "Deposit"
                     ),
@@ -795,8 +794,8 @@ def compute_expected_sales(
             sales = [
                 e
                 for e in stake_events
-                if e.action == "UNDELEGATE"
-                and e.is_transfer is None
+                if e.action == StakeAction.UNSTAKE
+                and not e.is_transfer
                 and start_ts <= e.timestamp_unix <= end_ts
             ]
 
@@ -916,9 +915,9 @@ def compute_expected_transfers(
                 e
                 for e in transfer_events
                 if e.to_address is not None
-                and e.to_address.ss58 == brokerage_address
+                and e.to_address == brokerage_address
                 and e.from_address is not None
-                and e.from_address.ss58 == wallet_address
+                and e.from_address == wallet_address
                 and start_ts <= e.timestamp_unix <= end_ts
             ]
 

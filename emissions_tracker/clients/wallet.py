@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from typing import List, Optional
 
 from emissions_tracker.models import (
+    StakeAction,
     TaoStatsDelegation,
     TaoStatsStakeBalance,
     TaoStatsTransfer,
@@ -43,41 +44,36 @@ class WalletClientInterface(ABC):
     def get_delegations(
         self,
         netuid: int,
-        delegate: str,
-        nominator: str,
+        hotkey: str,
+        coldkey: str,
         start_time: int,
         end_time: int,
         is_transfer: Optional[bool] = None,
-        action: Optional[str] = None,
+        action: Optional[StakeAction] = None,
     ) -> List[TaoStatsDelegation]:
         """
-        Fetch delegation events (DELEGATE/UNDELEGATE).
+        Fetch stake/unstake events for one coldkey/hotkey position.
 
         Args:
             netuid: Subnet ID
-            delegate: Validator hotkey SS58
-            nominator: Coldkey SS58
+            hotkey: Hotkey SS58 the stake is on
+            coldkey: Coldkey SS58 whose stake changed
             start_time: Unix timestamp start
             end_time: Unix timestamp end
-            is_transfer: If True, only return DELEGATE events with transfers.
-                        If False, only return events without transfers.
-                        If None, return all events.
-            action: Optional action filter ('DELEGATE', 'UNDELEGATE', or None for all)
+            is_transfer: True for stake transfers between wallets only, False
+                to exclude them, None for all events.
+            action: Restrict to one ``StakeAction``; None for both.
 
         Returns:
-            List of delegation dicts with keys:
-                - timestamp: int
-                - action: str ('DELEGATE' or 'UNDELEGATE')
-                - alpha: float (ALPHA amount)
-                - amount: float (TAO amount in RAO, divide by 1e9)
-                - usd: float (USD value at time)
-                - alpha_price_in_usd: float
-                - alpha_price_in_tao: float
-                - block_number: int
-                - extrinsic_id: str
-                - is_transfer: Optional[bool]
-                - transfer_address: Optional[str] (SS58)
-                - fee: float
+            TaoStatsDelegation models, ascending by timestamp.
+        """
+
+    @abstractmethod
+    def get_extrinsic_fee(self, extrinsic_id: str) -> int:
+        """Transaction fee in RAO paid by the extrinsic's signer.
+
+        Needed where the fee is not carried on a transfer record, e.g. a
+        ``transfer_stake`` whose fee comes out of the signer's free TAO.
         """
 
     @abstractmethod

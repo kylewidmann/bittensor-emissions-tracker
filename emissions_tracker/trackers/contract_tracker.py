@@ -16,6 +16,7 @@ from emissions_tracker.models import (
     JournalEntry,
     LotStatus,
     SourceType,
+    StakeAction,
     TaoDeposit,
     TaoLot,
     TaoLotRow,
@@ -66,16 +67,22 @@ class ContractTracker(BittensorTracker):
         self.coldkey_ss58 = self.config.payout_coldkey_ss58
         self.sheet_id = self.config.tracker_sheet_id
         self.smart_contract_ss58 = self.config.smart_contract_ss58
+        # All hotkeys the payout coldkey stakes on; they share one pool of lots.
+        self.hotkeys = self.config.contract_hotkeys
+        # Known payers (address -> label); stake transfers from these are income.
+        self.income_sources = self.config.contract_income_sources
 
         # Wallet addresses (from config)
         self.brokerage_ss58 = self.config.brokerage_ss58
         self.subnet_id = self.config.subnet_id
 
         print(f"Initializing Contract tracker:")
-        print(f"  Tracking Hotkey: {self.hotkey_ss58}")
+        print(f"  Tracking Hotkeys: {', '.join(self.hotkeys)}")
         print(f"  Coldkey: {self.coldkey_ss58}")
         print(f"  Brokerage: {self.brokerage_ss58}")
-        print(f"  Smart Contract: {self.smart_contract_ss58}")
+        print("  Income Sources:")
+        for address, source_label in self.income_sources.items():
+            print(f"    {source_label}: {address}")
 
         # Connect to Google Sheets
         print("  Connecting to Google Sheets...")
@@ -203,47 +210,43 @@ class ContractTracker(BittensorTracker):
         prev_day_start = start_time - (2 * SECONDS_PER_DAY)
         prev_day_end = start_time - 1
 
-        stake_balances = self.wallet_client.get_stake_balance_history(
-            netuid=self.subnet_id,
-            hotkey=self.hotkey_ss58,
-            coldkey=self.coldkey_ss58,
-            start_time=prev_day_start,
-            end_time=prev_day_end,
-        )
-
-        if not stake_balances:
-            print(
-                "    No stake balance history found for previous day, skipping opening ALPHA lot"
+        # The last snapshot of each tracked position before start_time
+        opening_balances = []
+        for hotkey in self.hotkeys:
+            stake_balances = self.wallet_client.get_stake_balance_history(
+                netuid=self.subnet_id,
+                hotkey=hotkey,
+                coldkey=self.coldkey_ss58,
+                start_time=prev_day_start,
+                end_time=prev_day_end,
             )
-            return
+            if stake_balances:
+                opening_balances.append(stake_balances[-1])
 
-        # Use the last balance from that day as the opening lot
-        opening_balance = stake_balances[-1]
-
-        if opening_balance.balance_as_alpha_rao == 0:
+        alpha_rao = sum(b.balance_as_alpha_rao for b in opening_balances)
+        if alpha_rao == 0:
             print("    Opening balance is zero, skipping opening ALPHA lot")
             return
 
+        latest = max(opening_balances, key=lambda b: b.timestamp_unix)
+
         # Get TAO price at that time
         tao_price = self.price_client.get_price_at_timestamp(
-            "TAO", opening_balance.timestamp_unix
+            "TAO", latest.timestamp_unix
         )
 
         # Calculate USD values
-        tao_equivalent = opening_balance.balance_as_tao_float
+        alpha_amount = alpha_rao / RAO_PER_TAO
+        tao_equivalent = sum(b.balance_as_tao_float for b in opening_balances)
         usd_fmv = tao_equivalent * tao_price
-        usd_per_alpha = (
-            usd_fmv / opening_balance.balance_as_alpha_float
-            if opening_balance.balance_as_alpha_float > 0
-            else 0.0
-        )
+        usd_per_alpha = usd_fmv / alpha_amount
 
         lot = AlphaLot(
             lot_id=self._next_alpha_lot_id(),
             timestamp=start_time - 1,
-            block_number=opening_balance.block_number,
-            alpha_rao=opening_balance.balance_as_alpha_rao,
-            alpha_rao_remaining=opening_balance.balance_as_alpha_rao,
+            block_number=latest.block_number,
+            alpha_rao=alpha_rao,
+            alpha_rao_remaining=alpha_rao,
             usd_per_alpha=usd_per_alpha,
             usd_fmv=usd_fmv,
             tao_equivalent=tao_equivalent,
@@ -256,7 +259,7 @@ class ContractTracker(BittensorTracker):
 
         self.alpha_lots.append(lot)
         print(
-            f"    Created opening ALPHA lot: {lot.lot_id} with {opening_balance.balance_as_alpha_float:.4f} ALPHA (${usd_fmv:.2f})"
+            f"    Created opening ALPHA lot: {lot.lot_id} with {alpha_amount:.4f} ALPHA (${usd_fmv:.2f})"
         )
 
     def _create_opening_tao_lot(self, start_time: int):
@@ -556,7 +559,7 @@ class ContractTracker(BittensorTracker):
                 )
 
             # Expenses: UNDELEGATE with transfer to non-validator
-            elif d.transfer_address and d.transfer_address.ss58 != self.hotkey_ss58:
+            elif d.transfer_address and d.transfer_address not in self.hotkeys:
                 disposal_events.append(
                     DisposalEvent(
                         timestamp=ts,
@@ -569,7 +572,7 @@ class ContractTracker(BittensorTracker):
 
         # Transfers: to brokerage
         for t in all_transfers:
-            if t.to_address and t.to_address.ss58 == self.brokerage_ss58:
+            if t.to_address and t.to_address == self.brokerage_ss58:
                 disposal_events.append(
                     DisposalEvent(
                         timestamp=t.timestamp_unix,
@@ -604,15 +607,20 @@ class ContractTracker(BittensorTracker):
             print("ℹ️  Contract income already fully processed for requested time range")
             return []
 
-        # Implementation for processing contract income
-        delegation_events = self.wallet_client.get_delegations(
-            netuid=self.subnet_id,
-            delegate=self.hotkey_ss58,
-            nominator=self.coldkey_ss58,
-            start_time=start_time,
-            end_time=end_time,
-            is_transfer=True,
-        )
+        # Inbound stake transfers on every tracked hotkey
+        delegation_events = []
+        for hotkey in self.hotkeys:
+            delegation_events.extend(
+                self.wallet_client.get_delegations(
+                    netuid=self.subnet_id,
+                    hotkey=hotkey,
+                    coldkey=self.coldkey_ss58,
+                    start_time=start_time,
+                    end_time=end_time,
+                    is_transfer=True,
+                )
+            )
+        delegation_events.sort(key=lambda d: d.timestamp_unix)
 
         alpha_lots = self._convert_delegations_to_alpha_lots(delegation_events)
 
@@ -647,41 +655,54 @@ class ContractTracker(BittensorTracker):
     def _convert_delegations_to_alpha_lots(
         self, delegations: list[TaoStatsDelegation]
     ) -> list[AlphaLot]:
-        """Process delegation events related to contract income.
+        """Turn inbound stake transfers into ALPHA lots.
 
-        Captures all inbound DELEGATE is_transfer events. Those from the
-        smart contract address are tagged CONTRACT; any from other addresses
-        (e.g. test stakes from another wallet) are tagged TRANSFER_IN so
-        the staking-emission delta stays in sync.
+        Transfers from a known income source (``CONTRACT_INCOME_SOURCES``,
+        always including the smart contract) are tagged CONTRACT and labelled
+        with the payer. Any other sender (e.g. a test stake from another
+        wallet) is tagged TRANSFER_IN so it can be categorised by hand; either
+        way the lot keeps the staking-emission delta in sync.
         """
+        # A stake whose counterparty is one of our own tracked hotkeys is a move
+        # between our positions (e.g. switching validators): the ALPHA is already
+        # in a lot, so it is neither income nor a transfer in.
         transfer_delegations = [
             d
             for d in delegations
-            if d.action == "DELEGATE"
-            and d.nominator.ss58 == self.coldkey_ss58
-            and d.delegate.ss58 == self.hotkey_ss58
+            if d.action == StakeAction.STAKE
+            and d.coldkey == self.coldkey_ss58
+            and d.hotkey in self.hotkeys
             and d.transfer_address
+            and d.transfer_address not in self.hotkeys
         ]
 
         alpha_lots = []
         for d in transfer_delegations:
-            is_contract = d.transfer_address.ss58 == self.smart_contract_ss58
-            source = SourceType.CONTRACT if is_contract else SourceType.TRANSFER_IN
-            label = (
-                "Smart contract delegation" if is_contract else "Inbound alpha transfer"
-            )
+            sender = d.transfer_address or ""
+            source_label = self.income_sources.get(sender)
+            if source_label:
+                source = SourceType.CONTRACT
+                note = f"Income from {source_label} on block {d.block_number}"
+            else:
+                source = SourceType.TRANSFER_IN
+                note = (
+                    f"Inbound alpha transfer from {sender[:8]}... "
+                    f"on block {d.block_number}"
+                )
             alpha_lots.append(
                 AlphaLot(
                     lot_id=self._next_alpha_lot_id(),
                     timestamp=d.timestamp_unix,
                     block_number=d.block_number,
                     source_type=source,
+                    transfer_address=d.transfer_address,
+                    extrinsic_id=d.extrinsic_id,
                     alpha_rao=d.alpha,
                     alpha_rao_remaining=d.alpha,
                     usd_fmv=d.usd,
                     usd_per_alpha=d.alpha_price_in_usd,
                     tao_equivalent=d.tao,
-                    notes=f"{label} on block {d.block_number}",
+                    notes=note,
                 )
             )
 
@@ -759,9 +780,28 @@ class ContractTracker(BittensorTracker):
                 f"at block {undelegate.block_number}. This indicates missing income lots or incorrect lot consumption."
             )
 
+        # The transaction fee for a stake transfer is paid from free TAO and is
+        # not on any transfer record, so look it up and consume TAO lots for it.
+        tx_fee_rao = (
+            self.wallet_client.get_extrinsic_fee(undelegate.extrinsic_id)
+            if undelegate.extrinsic_id
+            else 0
+        )
+        tao_fee_lots: list = []
+        fee_cost_basis_usd = 0.0
+        if tx_fee_rao:
+            tao_fee_lots, fee_cost_basis_usd = self._consume_tao_lots(
+                tx_fee_rao, undelegate.timestamp_unix
+            )
+            if not tao_fee_lots:
+                raise ValueError(
+                    f"Insufficient TAO lots to cover the {tx_fee_rao / RAO_PER_TAO:.9f} TAO "
+                    f"transaction fee of expense at block {undelegate.block_number}."
+                )
+        network_fee_tao = tx_fee_rao / RAO_PER_TAO
+
         # TODO: I don't think this accounts for slippage, should this be included in gain/loss?
-        # Calculate network fee in USD
-        network_fee_tao = 0.0  # No TAO fees for direct ALPHA transfers
+        # ALPHA-denominated fee (if any) in USD
         network_fee_usd = 0.0
         if undelegate.fee:
             # Fee is in ALPHA RAO
@@ -788,7 +828,7 @@ class ContractTracker(BittensorTracker):
             timestamp=undelegate.timestamp_unix,
             block_number=undelegate.block_number,
             transfer_address=(
-                undelegate.transfer_address.ss58 if undelegate.transfer_address else ""
+                undelegate.transfer_address if undelegate.transfer_address else ""
             ),
             alpha_disposed=alpha_rao_needed / RAO_PER_TAO,
             tao_received=0.0,  # No TAO received for ALPHA expenses
@@ -801,8 +841,10 @@ class ContractTracker(BittensorTracker):
             created_tao_lot_id="",  # No TAO lot created for direct ALPHA expenses
             network_fee_tao=network_fee_tao,
             network_fee_usd=network_fee_usd,
+            fee_cost_basis_usd=fee_cost_basis_usd,
+            tao_fee_consumed_lots=tao_fee_lots,
             extrinsic_id=undelegate.extrinsic_id,
-            notes=f"Alpha expense to {undelegate.transfer_address.ss58[:8]}... at block {undelegate.block_number}",
+            notes=f"Alpha expense to {(undelegate.transfer_address or "")[:8]}... at block {undelegate.block_number}",
         )
 
         return expense
@@ -965,7 +1007,7 @@ class ContractTracker(BittensorTracker):
                 usd_basis=usd_fmv,
                 status=LotStatus.OPEN,
                 extrinsic_id=transfer.extrinsic_id,
-                notes=f"Deposit from {transfer.from_address.ss58[:8]}...",
+                notes=f"Deposit from {transfer.from_address[:8]}...",
             )
             tao_lots.append(tao_lot)
 
@@ -974,14 +1016,14 @@ class ContractTracker(BittensorTracker):
                 deposit_id=self._next_deposit_id(),
                 timestamp=transfer.timestamp_unix,
                 block_number=transfer.block_number,
-                from_address=transfer.from_address.ss58,
+                from_address=transfer.from_address,
                 tao_amount=tao_amount,
                 tao_amount_rao=transfer.amount_rao,
                 tao_price_usd=tao_price,
                 usd_fmv=usd_fmv,
                 created_tao_lot_id=tao_lot_id,
                 extrinsic_id=transfer.extrinsic_id,
-                notes=f"TAO deposit from {transfer.from_address.ss58[:8]}... at block {transfer.block_number}",
+                notes=f"TAO deposit from {transfer.from_address[:8]}... at block {transfer.block_number}",
             )
             deposits.append(deposit)
 
@@ -1259,6 +1301,8 @@ class ContractTracker(BittensorTracker):
 
     def write_all_data_to_sheets(self):
         """Atomically write all in-memory data to sheets."""
+        self._apply_carried_categories()
+
         print("\n💾 Writing all data to sheets...")
 
         # Split alpha_lots into income vs transfers_in for writing

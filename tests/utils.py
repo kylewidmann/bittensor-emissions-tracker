@@ -16,6 +16,7 @@ from emissions_tracker.models import (
     GainType,
     LotStatus,
     SourceType,
+    StakeAction,
     TaoLot,
     TaoLotConsumption,
     TaoStatsDelegation,
@@ -69,8 +70,12 @@ def compute_staking_emissions_from_balances(
         # Get all events for current day (empty list for mining)
         day_events = daily_stake_events.get(curr_day.day, [])
 
-        alpha_inflow_rao = sum(e.alpha for e in day_events if e.action == "DELEGATE")
-        alpha_outflow_rao = sum(e.alpha for e in day_events if e.action == "UNDELEGATE")
+        alpha_inflow_rao = sum(
+            e.alpha for e in day_events if e.action == StakeAction.STAKE
+        )
+        alpha_outflow_rao = sum(
+            e.alpha for e in day_events if e.action == StakeAction.UNSTAKE
+        )
 
         # Calculate alpha emissions in RAO
         # Balance change from end of previous day to end of current day (in RAO)
@@ -82,8 +87,16 @@ def compute_staking_emissions_from_balances(
             curr_day.balance_as_tao_rao / curr_day.balance_as_alpha_rao
         )
 
+        # Unstakes also remove their ALPHA swap fee from the position
+        alpha_fee_rao = sum(
+            int(e.fee or 0) for e in day_events if e.action == StakeAction.UNSTAKE
+        )
+
         emissions_alpha_rao = (
-            balance_change_alpha_rao - alpha_inflow_rao + alpha_outflow_rao
+            balance_change_alpha_rao
+            - alpha_inflow_rao
+            + alpha_outflow_rao
+            + alpha_fee_rao
         )
 
         # Skip if no emissions (or balance decreased)
@@ -250,7 +263,7 @@ def consume_alpha_lots_for_expense(
         timestamp=delegation.timestamp_unix,
         block_number=delegation.block_number,
         transfer_address=(
-            delegation.transfer_address.ss58 if delegation.transfer_address else ""
+            delegation.transfer_address if delegation.transfer_address else ""
         ),
         alpha_disposed=delegation.alpha_float,
         tao_received=0.0,  # No TAO received for ALPHA expenses
@@ -264,7 +277,7 @@ def consume_alpha_lots_for_expense(
         network_fee_tao=0.0,
         network_fee_usd=0.0,
         extrinsic_id=delegation.extrinsic_id,
-        notes=f"Alpha expense to {delegation.transfer_address.ss58[:8]}... at block {delegation.block_number}",
+        notes=f"Alpha expense to {delegation.transfer_address[:8]}... at block {delegation.block_number}",
     )
 
     return expense
@@ -284,13 +297,21 @@ def consume_alpha_lots_for_sale(
     network_fee = sum([t.fee_rao + t.amount_rao for t in associated_transfers])
     fee_usd = (network_fee / 1e9) * tao_price
 
+    # The ALPHA swap fee leaves the position along with the ALPHA sold
+    alpha_fee_rao = int(delegation.fee or 0)
     consumed_lots, cost_basis = _consume_alpha_lots(
-        alpha_lots, delegation.alpha, delegation.timestamp_unix, cost_basis_method
+        alpha_lots,
+        delegation.alpha + alpha_fee_rao,
+        delegation.timestamp_unix,
+        cost_basis_method,
     )
+    usd_per_alpha = delegation.alpha_price_in_usd or (
+        delegation.usd / delegation.alpha_float
+    )
+    alpha_fee_usd = alpha_fee_rao / 1e9 * usd_per_alpha
 
-    # Calculate realized gain/loss
-    # usd_proceeds is already net of network fees (based on tao_amount which has fees deducted)
-    realized_gain_loss = delegation.usd - cost_basis
+    # Amount realized = TAO proceeds + FMV of the fee ALPHA
+    realized_gain_loss = delegation.usd + alpha_fee_usd - cost_basis
     lot_age = delegation.timestamp_unix - max(
         [lot.acquisition_timestamp for lot in consumed_lots]
     )
@@ -300,7 +321,7 @@ def consume_alpha_lots_for_sale(
         sale_id=sale_id,
         timestamp=delegation.timestamp_unix,
         block_number=delegation.block_number,
-        alpha_disposed=delegation.alpha_float,
+        alpha_disposed=(delegation.alpha + alpha_fee_rao) / 1e9,
         tao_received=(delegation.amount - network_fee) / 1e9,
         tao_price_usd=tao_price,
         usd_proceeds=delegation.usd,
@@ -313,6 +334,8 @@ def consume_alpha_lots_for_sale(
         slippage_usd=slippage_usd,
         network_fee_tao=network_fee / 1e9,
         network_fee_usd=fee_usd,
+        alpha_fee=alpha_fee_rao / 1e9,
+        alpha_fee_usd=alpha_fee_usd,
         extrinsic_id=delegation.extrinsic_id,
     )
 

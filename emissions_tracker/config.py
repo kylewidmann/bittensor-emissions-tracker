@@ -1,5 +1,5 @@
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional
+from typing import Dict, List, Optional
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
@@ -26,6 +26,25 @@ class TrackerSettings(BaseSettings):
         ...,
         alias="SMART_CONTRACT_SS58",
         description="Smart contract address for filtering contract income",
+    )
+
+    # Additional contract-ledger configuration (optional)
+    contract_hotkeys_raw: Optional[str] = Field(
+        None,
+        alias="CONTRACT_HOTKEYS_SS58",
+        description=(
+            "Comma-separated hotkeys the payout coldkey stakes on for the contract "
+            "ledger. Defaults to VALIDATOR_SS58 only."
+        ),
+    )
+    contract_income_sources_raw: Dict[str, str] = Field(
+        default_factory=dict,
+        alias="CONTRACT_INCOME_SOURCES",
+        description=(
+            'JSON object of known payer coldkeys to labels, e.g. {"5Abc...": '
+            '"OpCo multisig"}. Stake transfers from these addresses are booked '
+            "as contract income. SMART_CONTRACT_SS58 is always included."
+        ),
     )
 
     # Mining tracker addresses (optional)
@@ -107,6 +126,22 @@ class TrackerSettings(BaseSettings):
         # Raises ValueError on malformed input, surfacing a clear config error.
         date.fromisoformat(v)
         return v
+
+    @property
+    def contract_hotkeys(self) -> List[str]:
+        """Hotkeys tracked by the contract ledger, validator first, de-duplicated."""
+        extra = [
+            h.strip() for h in (self.contract_hotkeys_raw or "").split(",") if h.strip()
+        ]
+        return list(dict.fromkeys([self.validator_ss58, *extra]))
+
+    @property
+    def contract_income_sources(self) -> Dict[str, str]:
+        """Known payer address -> label; always includes the smart contract."""
+        return {
+            self.smart_contract_ss58: "Smart contract",
+            **self.contract_income_sources_raw,
+        }
 
     @property
     def frozen_until_timestamp(self) -> Optional[int]:
@@ -233,7 +268,7 @@ class TaoStatsSettings(BaseSettings):
 
     api_key: str = Field(None, alias="TAOSTATS_API_KEY", description="TaoStats API key")
     base_url: str = Field(
-        "https://api.taostats.io/api",
+        "https://api.taostats.io/v1",
         alias="TAOSTATS_BASE_URL",
         description="TaoStats API base URL",
     )

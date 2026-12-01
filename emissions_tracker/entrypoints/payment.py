@@ -149,7 +149,10 @@ Examples:
             print("Error: --start-date is required when using --regenerate")
             return 1
         tracker.regenerate_from(start_time, end_time=end_time)
-        tracker.create_opening_lots(start_time)
+        # Lots from before start_time (e.g. a filed year's carryover) already
+        # hold the opening position; only seed opening lots when none survive.
+        if not tracker.alpha_lots and not tracker.tao_lots:
+            tracker.create_opening_lots(start_time)
 
     if args.mode == "auto":
         tracker.run(start_time=start_time, end_time=end_time)

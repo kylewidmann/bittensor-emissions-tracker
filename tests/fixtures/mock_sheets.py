@@ -90,7 +90,7 @@ class MockWorksheet:
         self.sort_calls = 0
         self.get_all_records_calls = 0
 
-    def get_all_records(self) -> List[Dict[str, Any]]:
+    def get_all_records(self, **kwargs) -> List[Dict[str, Any]]:
         """
         Get all rows as dictionaries (like gspread's get_all_records()).
 
@@ -623,8 +623,8 @@ def seed_historical_lots(
                 end_date=datetime(2025, 11, 30),
                 contract_address='5F...',  # Optional
                 netuid=0,  # Optional
-                delegate='5F...',  # Optional
-                nominator='5F...'  # Optional
+                hotkey='5F...',  # Optional
+                coldkey='5F...'  # Optional
             )
 
             # Now tracker will see historical lots when it loads state
@@ -647,8 +647,8 @@ def seed_historical_lots(
         end_date: datetime,
         contract_address: str = None,
         netuid: int = None,
-        delegate: str = None,
-        nominator: str = None,
+        hotkey: str = None,
+        coldkey: str = None,
         wallet_address: str = None,
     ):
         """
@@ -662,8 +662,8 @@ def seed_historical_lots(
             include_opening_lot: Whether to include opening lots from day before start_date
             contract_address: Smart contract address for filtering contract income (optional)
             netuid: Subnet ID for filtering contract income (optional)
-            delegate: Delegate address for filtering contract income (optional)
-            nominator: Nominator address for filtering contract income (optional)
+            hotkey: Hotkey address for filtering contract income (optional)
+            coldkey: Coldkey address for filtering contract income (optional)
             wallet_address: Wallet address for filtering deposits (optional)
         """
         from emissions_tracker.trackers.contract_tracker import (
@@ -685,8 +685,8 @@ def seed_historical_lots(
                 end_ts=end_ts,
                 contract_address=contract_address or TEST_SMART_CONTRACT_SS58,
                 netuid=netuid if netuid is not None else TEST_SUBNET_ID,
-                delegate=delegate or TEST_PAYOUT_COLDKEY_SS58,
-                nominator=nominator or TEST_VALIDATOR_SS58,
+                hotkey=hotkey or TEST_VALIDATOR_SS58,
+                coldkey=coldkey or TEST_PAYOUT_COLDKEY_SS58,
             )
             emission_lots: list[AlphaLot] = compute_expected_staking_emission_lots(
                 start_date=start_date, end_date=end_date
@@ -748,8 +748,8 @@ def seed_contract_sheets(seed_historical_lots, mock_contract_sheet):
             end_date=end_date,
             contract_address=TEST_SMART_CONTRACT_SS58,
             netuid=TEST_SUBNET_ID,
-            delegate=TEST_VALIDATOR_SS58,
-            nominator=TEST_PAYOUT_COLDKEY_SS58,
+            hotkey=TEST_VALIDATOR_SS58,
+            coldkey=TEST_PAYOUT_COLDKEY_SS58,
         )
 
         # Return the alpha lots for consumption tracking by compute fixtures

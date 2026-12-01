@@ -6,7 +6,6 @@ and filter it based on method arguments.
 """
 
 import json
-from datetime import datetime
 from typing import List, Optional
 
 import pytest
@@ -15,8 +14,8 @@ from emissions_tracker.clients.price import PriceClient
 from emissions_tracker.clients.wallet import WalletClientInterface
 from emissions_tracker.exceptions import PriceNotAvailableError
 from emissions_tracker.models import (
+    StakeAction,
     TaoStatsAccountHistory,
-    TaoStatsAddress,
     TaoStatsDelegation,
     TaoStatsStakeBalance,
     TaoStatsTransfer,
@@ -40,6 +39,8 @@ class MockTaoStatsClient(WalletClientInterface, PriceClient):
                      Can be set to tests/data/mining/ for mining tracker tests.
         """
         self.data_dir = data_dir or TEST_DATA_DIR
+        # Extrinsic id -> transaction fee in RAO; unknown extrinsics cost 0.
+        self.extrinsic_fees: dict = {}
         self._load_test_data()
 
     def _load_test_data(self):
@@ -77,96 +78,29 @@ class MockTaoStatsClient(WalletClientInterface, PriceClient):
     def get_delegations(
         self,
         netuid: int,
-        delegate: str,
-        nominator: str,
+        hotkey: str,
+        coldkey: str,
         start_time: int,
         end_time: int,
         is_transfer: Optional[bool] = None,
-        action: Optional[str] = None,
+        action: Optional[StakeAction] = None,
     ) -> List[TaoStatsDelegation]:
-        """Filter and return delegation events matching criteria.
+        """Filter stake events the way /v1/subnets/stake-events does.
 
-        Matches the real TaoStats API behavior where netuid, delegate, and nominator
-        are required filters.
+        netuid, hotkey and coldkey are required filters, matching the real API.
         """
-        filtered = []
-
-        for event in self._raw_delegations:
-            # Parse timestamp
-            event_ts = int(
-                datetime.fromisoformat(
-                    event["timestamp"].replace("Z", "+00:00")
-                ).timestamp()
-            )
-
-            # Apply time filter (inclusive on both ends)
-            if event_ts < start_time or event_ts > end_time:
-                continue
-
-            # Apply netuid filter (required)
-            if event["netuid"] != netuid:
-                continue
-
-            # Apply delegate filter (required)
-            if event["delegate"]["ss58"] != delegate:
-                continue
-
-            # Apply nominator filter (required)
-            if event["nominator"]["ss58"] != nominator:
-                continue
-
-            # Filter by action if specified
-            if action is not None:
-                if event["action"] != action.upper():
-                    continue
-
-            # Filter by is_transfer if specified
-            # NOTE: Only filter if is_transfer is explicitly True or False
-            # If None, include all events regardless of transfer status
-            if is_transfer is not None:
-                event_is_transfer = event.get("is_transfer", False)
-                if is_transfer != event_is_transfer:
-                    continue
-
-            # Convert to TaoStatsDelegation model
-            delegation = TaoStatsDelegation(
-                block_number=int(event["block_number"]),
-                timestamp=event["timestamp"],
-                action=event["action"],
-                nominator=TaoStatsAddress(
-                    ss58=event["nominator"]["ss58"], hex=event["nominator"]["hex"]
-                ),
-                delegate=TaoStatsAddress(
-                    ss58=event["delegate"]["ss58"], hex=event["delegate"]["hex"]
-                ),
-                netuid=int(event["netuid"]),
-                amount=int(event["amount"]),
-                alpha=int(event["alpha"]),
-                usd=float(event["usd"]),
-                alpha_price_in_usd=event.get("alpha_price_in_usd"),
-                alpha_price_in_tao=event.get("alpha_price_in_tao"),
-                slippage=event.get("slippage"),
-                extrinsic_id=event["extrinsic_id"],
-                is_transfer=event.get("is_transfer"),
-                transfer_address=(
-                    TaoStatsAddress(
-                        ss58=event["transfer_address"]["ss58"],
-                        hex=event["transfer_address"]["hex"],
-                    )
-                    if event.get("transfer_address")
-                    else None
-                ),
-                fee=event.get("fee"),
-            )
-            filtered.append(delegation)
-
-        # Sort by timestamp ascending to match real API behavior (order="timestamp_asc")
-        filtered.sort(
-            key=lambda d: datetime.fromisoformat(
-                d.timestamp.replace("Z", "+00:00")
-            ).timestamp()
-        )
-        return filtered
+        events = [TaoStatsDelegation.from_json(e) for e in self._raw_delegations]
+        filtered = [
+            e
+            for e in events
+            if start_time <= e.timestamp_unix <= end_time
+            and e.netuid == netuid
+            and e.hotkey == hotkey
+            and e.coldkey == coldkey
+            and (action is None or e.action == action)
+            and (is_transfer is None or e.is_transfer == is_transfer)
+        ]
+        return sorted(filtered, key=lambda e: e.timestamp_unix)
 
     def get_transfers(
         self,
@@ -176,158 +110,49 @@ class MockTaoStatsClient(WalletClientInterface, PriceClient):
         sender: Optional[str] = None,
         receiver: Optional[str] = None,
     ) -> List[TaoStatsTransfer]:
-        """Filter and return transfers matching criteria."""
-        filtered = []
-
-        for transfer in self._raw_transfers:
-            # Parse timestamp
-            transfer_ts = int(
-                datetime.fromisoformat(
-                    transfer["timestamp"].replace("Z", "+00:00")
-                ).timestamp()
-            )
-
-            # Apply filters
-            if transfer_ts < start_time or transfer_ts > end_time:
-                continue
-
-            # Check if account_address is sender or receiver
-            is_sender = transfer["from"]["ss58"] == account_address
-            is_receiver = transfer["to"]["ss58"] == account_address
-
-            if not (is_sender or is_receiver):
-                continue
-
-            # Apply sender filter if specified
-            if sender and transfer["from"]["ss58"] != sender:
-                continue
-
-            # Apply receiver filter if specified
-            if receiver and transfer["to"]["ss58"] != receiver:
-                continue
-
-            # Convert to TaoStatsTransfer model
-            transfer_obj = TaoStatsTransfer(
-                block_number=transfer["block_number"],
-                timestamp=transfer["timestamp"],
-                transaction_hash=transfer["transaction_hash"],
-                extrinsic_id=transfer["extrinsic_id"],
-                amount=transfer["amount"],
-                fee=transfer.get("fee"),
-                from_address=TaoStatsAddress(
-                    ss58=transfer["from"]["ss58"], hex=transfer["from"]["hex"]
-                ),
-                to_address=TaoStatsAddress(
-                    ss58=transfer["to"]["ss58"], hex=transfer["to"]["hex"]
-                ),
-            )
-            filtered.append(transfer_obj)
-
-        # Sort by timestamp ascending to match real API behavior (order="timestamp_asc")
-        filtered.sort(
-            key=lambda t: datetime.fromisoformat(
-                t.timestamp.replace("Z", "+00:00")
-            ).timestamp()
-        )
-        return filtered
+        """Filter transfers the way /v1/transfers does."""
+        transfers = [TaoStatsTransfer.from_json(t) for t in self._raw_transfers]
+        filtered = [
+            t
+            for t in transfers
+            if start_time <= t.timestamp_unix <= end_time
+            and account_address in (t.from_address, t.to_address)
+            and (not sender or t.from_address == sender)
+            and (not receiver or t.to_address == receiver)
+        ]
+        return sorted(filtered, key=lambda t: t.timestamp_unix)
 
     def get_stake_balance_history(
         self, netuid: int, hotkey: str, coldkey: str, start_time: int, end_time: int
     ) -> List[TaoStatsStakeBalance]:
-        """Filter and return stake balance history matching criteria."""
-        filtered = []
+        """Filter ALPHA position snapshots the way /v1/alpha/history does."""
+        balances = [TaoStatsStakeBalance.from_json(b) for b in self._raw_stake_balance]
+        return [
+            b
+            for b in balances
+            if start_time <= b.timestamp_unix <= end_time
+            and b.netuid == netuid
+            and b.hotkey == hotkey
+            and b.coldkey == coldkey
+        ]
 
-        for balance in self._raw_stake_balance:
-            # Parse timestamp
-            balance_ts = int(
-                datetime.fromisoformat(
-                    balance["timestamp"].replace("Z", "+00:00")
-                ).timestamp()
-            )
-
-            # Apply filters
-            if balance_ts < start_time or balance_ts > end_time:
-                continue
-
-            if balance["netuid"] != netuid:
-                continue
-
-            if balance["hotkey"]["ss58"] != hotkey:
-                continue
-
-            if balance["coldkey"]["ss58"] != coldkey:
-                continue
-
-            # Convert to TaoStatsStakeBalance model
-            balance_obj = TaoStatsStakeBalance(
-                block_number=balance["block_number"],
-                timestamp=balance["timestamp"],
-                hotkey_name=balance.get("hotkey_name", ""),
-                hotkey=TaoStatsAddress(
-                    ss58=balance["hotkey"]["ss58"], hex=balance["hotkey"]["hex"]
-                ),
-                coldkey=TaoStatsAddress(
-                    ss58=balance["coldkey"]["ss58"], hex=balance["coldkey"]["hex"]
-                ),
-                netuid=balance["netuid"],
-                balance=balance["balance"],
-                balance_as_tao=balance["balance_as_tao"],
-            )
-            filtered.append(balance_obj)
-
-        return filtered
+    def get_extrinsic_fee(self, extrinsic_id: str) -> int:
+        """Transaction fee in RAO for an extrinsic (configured per test)."""
+        return int(self.extrinsic_fees.get(extrinsic_id, 0))
 
     def get_account_history(
         self, address: str, start_time: int, end_time: int
     ) -> List[TaoStatsAccountHistory]:
-        """Filter and return account history matching criteria."""
-        filtered = []
-
-        for history in self._raw_account_history:
-            # Parse timestamp
-            history_ts = int(
-                datetime.fromisoformat(
-                    history["timestamp"].replace("Z", "+00:00")
-                ).timestamp()
-            )
-
-            # Apply filters
-            if history_ts < start_time or history_ts > end_time:
-                continue
-
-            if history["address"]["ss58"] != address:
-                continue
-
-            # Convert to TaoStatsAccountHistory model
-            history_obj = TaoStatsAccountHistory(
-                address=TaoStatsAddress(
-                    ss58=history["address"]["ss58"], hex=history["address"]["hex"]
-                ),
-                network=history["network"],
-                block_number=history["block_number"],
-                timestamp=history["timestamp"],
-                rank=history.get("rank"),
-                balance_free=history["balance_free"],
-                balance_reserved=history.get("balance_reserved", "0"),
-                balance_staked=history["balance_staked"],
-                balance_staked_alpha_as_tao=history.get("balance_staked_alpha_as_tao"),
-                balance_staked_root=history.get("balance_staked_root"),
-                root_claim_type=history.get("root_claim_type", ""),
-                balance_liquidity=history.get("balance_liquidity", "0"),
-                balance_total=history["balance_total"],
-                created_on_date=history.get("created_on_date"),
-                created_on_network=history.get("created_on_network"),
-                coldkey_swap=history.get("coldkey_swap"),
-            )
-            filtered.append(history_obj)
-
-        # Sort by timestamp ascending to match real API behavior (order="timestamp_asc")
-        filtered.sort(
-            key=lambda h: datetime.fromisoformat(
-                h.timestamp.replace("Z", "+00:00")
-            ).timestamp()
-        )
-        return filtered
+        """Filter account snapshots the way /v1/accounts/{address}/history does."""
+        histories = [
+            TaoStatsAccountHistory.from_json(h) for h in self._raw_account_history
+        ]
+        filtered = [
+            h
+            for h in histories
+            if start_time <= h.timestamp_unix <= end_time and h.address == address
+        ]
+        return sorted(filtered, key=lambda h: h.timestamp_unix)
 
     def get_price_at_timestamp(self, symbol: str, timestamp: int) -> float:
         """Get price at specific timestamp (finds closest)."""
@@ -388,8 +213,8 @@ def mock_taostats_client():
             # Client returns filtered data from test fixtures
             delegations = mock_taostats_client.get_delegations(
                 netuid=64,
-                delegate="5F...",
-                nominator="5G...",
+                hotkey="5F...",
+                coldkey="5G...",
                 start_time=1234567890,
                 end_time=1234567999
             )

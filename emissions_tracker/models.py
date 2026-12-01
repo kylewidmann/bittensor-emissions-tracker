@@ -1,5 +1,5 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, ClassVar, Dict, List, Optional, Tuple, TypeVar
@@ -44,12 +44,11 @@ def _int_or_zero(x: Any) -> int:
 # TaoStats API Response Models
 
 
-@dataclass
-class TaoStatsAddress:
-    """Represents an address in TaoStats API responses."""
+class StakeAction(Enum):
+    """Direction of a stake event. Values match the TaoStats ``action`` field."""
 
-    ss58: str
-    hex: str
+    STAKE = "stake"  # ALPHA added to a hotkey position (formerly DELEGATE)
+    UNSTAKE = "unstake"  # ALPHA removed from a hotkey position (formerly UNDELEGATE)
 
 
 @dataclass
@@ -67,8 +66,8 @@ class TaoStatsStakeBalance:
     block_number: int
     timestamp: str
     hotkey_name: str
-    hotkey: TaoStatsAddress
-    coldkey: TaoStatsAddress
+    hotkey: str  # SS58
+    coldkey: str  # SS58
     netuid: int
     balance: str  # RAO as string
     balance_as_tao: str  # RAO as string
@@ -108,13 +107,13 @@ class TaoStatsStakeBalance:
 
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "TaoStatsStakeBalance":
-        """Create a TaoStatsStakeBalance instance from JSON data."""
+        """Parse a TaoStats ``/v1/alpha/history`` record."""
         return cls(
             block_number=data["block_number"],
             timestamp=data["timestamp"],
-            hotkey_name=data["hotkey_name"],
-            hotkey=TaoStatsAddress(**data["hotkey"]),
-            coldkey=TaoStatsAddress(**data["coldkey"]),
+            hotkey_name=data.get("hotkey_name") or "",
+            hotkey=data["hotkey"],
+            coldkey=data["coldkey"],
             netuid=int(data["netuid"]),
             balance=data["balance"],
             balance_as_tao=data["balance_as_tao"],
@@ -127,9 +126,9 @@ class TaoStatsDelegation:
 
     block_number: int
     timestamp: str
-    action: str
-    nominator: TaoStatsAddress
-    delegate: TaoStatsAddress
+    action: StakeAction
+    coldkey: str  # SS58 of the wallet whose stake changed
+    hotkey: str  # SS58 of the hotkey the stake is on
     netuid: int
     amount: int  # TAO RAO
     alpha: int  # Alpha RAO
@@ -138,8 +137,8 @@ class TaoStatsDelegation:
     alpha_price_in_tao: Optional[float]
     slippage: Optional[float]
     extrinsic_id: str
-    is_transfer: Optional[bool]
-    transfer_address: Optional[TaoStatsAddress]
+    is_transfer: bool
+    transfer_address: Optional[str]  # SS58 of the counterparty for stake transfers
     fee: Optional[int]  # RAO
 
     def __post_init__(self):
@@ -199,13 +198,13 @@ class TaoStatsDelegation:
 
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "TaoStatsDelegation":
-        """Create a TaoStatsDelegation instance from JSON data."""
+        """Parse a TaoStats ``/v1/subnets/stake-events`` record."""
         return cls(
             block_number=int(data["block_number"]),
             timestamp=data["timestamp"],
-            action=data["action"],
-            nominator=TaoStatsAddress(**data["nominator"]),
-            delegate=TaoStatsAddress(**data["delegate"]),
+            action=StakeAction(data["action"]),
+            coldkey=data["coldkey"],
+            hotkey=data["hotkey"],
             netuid=int(data["netuid"]),
             amount=int(data["amount"]),
             alpha=int(data["alpha"]),
@@ -214,12 +213,8 @@ class TaoStatsDelegation:
             alpha_price_in_tao=data.get("alpha_price_in_tao"),
             slippage=data.get("slippage"),
             extrinsic_id=data["extrinsic_id"],
-            is_transfer=data.get("is_transfer"),
-            transfer_address=(
-                TaoStatsAddress(**data["transfer_address"])
-                if data.get("transfer_address")
-                else None
-            ),
+            is_transfer=bool(data.get("is_transfer")),
+            transfer_address=data.get("transfer_address") or None,
             fee=data.get("fee"),
         )
 
@@ -234,8 +229,8 @@ class TaoStatsTransfer:
     extrinsic_id: str
     amount: str  # RAO as string
     fee: Optional[str]  # RAO as string
-    from_address: TaoStatsAddress  # Note: API uses 'from' key
-    to_address: TaoStatsAddress  # Note: API uses 'to' key
+    from_address: str  # SS58; API key is 'from'
+    to_address: str  # SS58; API key is 'to'
 
     @property
     def timestamp_unix(self) -> int:
@@ -271,7 +266,7 @@ class TaoStatsTransfer:
 
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "TaoStatsTransfer":
-        """Create a TaoStatsTransfer instance from JSON data."""
+        """Parse a TaoStats ``/v1/transfers`` record."""
         return cls(
             block_number=int(data["block_number"]),
             timestamp=data["timestamp"],
@@ -279,8 +274,8 @@ class TaoStatsTransfer:
             extrinsic_id=data["extrinsic_id"],
             amount=data["amount"],
             fee=data.get("fee"),
-            from_address=TaoStatsAddress(**data["from"]),
-            to_address=TaoStatsAddress(**data["to"]),
+            from_address=data["from"],
+            to_address=data["to"],
         )
 
 
@@ -288,7 +283,7 @@ class TaoStatsTransfer:
 class TaoStatsAccountHistory:
     """Represents an account history snapshot from TaoStats API."""
 
-    address: TaoStatsAddress
+    address: str  # SS58
     network: str
     block_number: int
     timestamp: str
@@ -350,23 +345,23 @@ class TaoStatsAccountHistory:
 
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "TaoStatsAccountHistory":
-        """Create a TaoStatsAccountHistory instance from JSON data."""
+        """Parse a TaoStats ``/v1/accounts/{address}/history`` record."""
         return cls(
-            address=TaoStatsAddress(**data["address"]),
+            address=data["address"],
             network=data["network"],
             block_number=int(data["block_number"]),
             timestamp=data["timestamp"],
-            rank=int(data["rank"]),
+            rank=_int_or_zero(data.get("rank")),
             balance_free=data["balance_free"],
-            balance_reserved=data["balance_reserved"],
+            balance_reserved=data.get("balance_reserved") or "0",
             balance_staked=data["balance_staked"],
-            balance_staked_alpha_as_tao=data["balance_staked_alpha_as_tao"],
-            balance_staked_root=data["balance_staked_root"],
-            root_claim_type=data["root_claim_type"],
-            balance_liquidity=data["balance_liquidity"],
+            balance_staked_alpha_as_tao=data.get("balance_staked_alpha_as_tao") or "0",
+            balance_staked_root=data.get("balance_staked_root") or "0",
+            root_claim_type=data.get("root_claim_type") or "",
+            balance_liquidity=data.get("balance_liquidity") or "0",
             balance_total=data["balance_total"],
-            created_on_date=data["created_on_date"],
-            created_on_network=data["created_on_network"],
+            created_on_date=data.get("created_on_date") or "",
+            created_on_network=data.get("created_on_network") or "",
             coldkey_swap=data.get("coldkey_swap"),
         )
 
@@ -751,6 +746,10 @@ class AlphaSale:
     slippage_ratio: float = 0.0
     network_fee_tao: float = 0.0
     network_fee_usd: float = 0.0
+    # Protocol swap fee charged in ALPHA on top of the ALPHA sold (TaoStats
+    # unstake ``fee``). Included in alpha_disposed; valued at FMV.
+    alpha_fee: float = 0.0
+    alpha_fee_usd: float = 0.0
     extrinsic_id: Optional[str] = None
     notes: str = ""
 
@@ -772,6 +771,8 @@ class AlphaSale:
         ("Slippage Ratio", "slippage_ratio", _float_or_zero, 0.0),
         ("Network Fee (TAO)", "network_fee_tao", _float_or_zero, 0.0),
         ("Network Fee (USD)", "network_fee_usd", _float_or_zero, 0.0),
+        ("Alpha Fee", "alpha_fee", _float_or_zero, 0.0),
+        ("Alpha Fee (USD)", "alpha_fee_usd", _float_or_zero, 0.0),
         ("Consumed Lots", None, None, None),  # Computed from consumed_lots
         ("Created TAO Lot ID", "created_tao_lot_id", _identity, ""),
         ("Extrinsic ID", "extrinsic_id", _opt_str, ""),
@@ -988,6 +989,10 @@ class Expense:
     slippage_ratio: float = 0.0
     network_fee_tao: float = 0.0
     network_fee_usd: float = 0.0
+    # Basis of TAO lots consumed for a TAO transaction fee (network_fee_tao),
+    # and which lots. ALPHA-paid fees use network_fee_usd instead.
+    fee_cost_basis_usd: float = 0.0
+    tao_fee_consumed_lots: List[TaoLotConsumption] = field(default_factory=list)
     extrinsic_id: Optional[str] = None
     notes: str = ""
 
@@ -1011,7 +1016,9 @@ class Expense:
         ("Slippage Ratio", "slippage_ratio", _float_or_zero, 0.0),
         ("Network Fee (TAO)", "network_fee_tao", _float_or_zero, 0.0),
         ("Network Fee (USD)", "network_fee_usd", _float_or_zero, 0.0),
+        ("Fee Cost Basis USD", "fee_cost_basis_usd", _float_or_zero, 0.0),
         ("Consumed Lots", None, None, None),  # Computed
+        ("TAO Fee Lots", None, None, None),  # Computed from tao_fee_consumed_lots
         ("Created TAO Lot ID", "created_tao_lot_id", _identity, ""),
         ("Extrinsic ID", "extrinsic_id", _opt_str, ""),
         ("Notes", "notes", _identity, ""),
@@ -1037,6 +1044,8 @@ class Expense:
             return self.date
         elif header == "Consumed Lots":
             return self.consumed_lots_json()
+        elif header == "TAO Fee Lots":
+            return json.dumps([c.to_dict() for c in self.tao_fee_consumed_lots])
 
         for h, prop, _, _ in self.FIELD_MAP:
             if h == header and prop:
@@ -1085,6 +1094,12 @@ class Expense:
                 value = converter(value)
             kwargs[prop] = value
         kwargs["consumed_lots"] = cls._parse_consumed_lots(record.get("Consumed Lots"))
+        raw_fee_lots = str(record.get("TAO Fee Lots") or "").strip()
+        kwargs["tao_fee_consumed_lots"] = (
+            [TaoLotConsumption.from_dict(d) for d in json.loads(raw_fee_lots)]
+            if raw_fee_lots.startswith("[")
+            else []
+        )
         return cls(**kwargs)
 
 

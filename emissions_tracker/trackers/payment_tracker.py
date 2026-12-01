@@ -305,7 +305,7 @@ class PaymentTracker(BittensorTracker):
                 usd_basis=usd_fmv,
                 status=LotStatus.OPEN,
                 extrinsic_id=transfer.extrinsic_id,
-                notes=f"Payment from {transfer.from_address.ss58[:8]}...",
+                notes=f"Payment from {transfer.from_address[:8]}...",
             )
             tao_lots.append(tao_lot)
 
@@ -313,7 +313,7 @@ class PaymentTracker(BittensorTracker):
                 deposit_id=self._next_deposit_id(),
                 timestamp=transfer.timestamp_unix,
                 block_number=transfer.block_number,
-                from_address=transfer.from_address.ss58,
+                from_address=transfer.from_address,
                 tao_amount=tao_amount,
                 tao_amount_rao=transfer.amount_rao,
                 tao_price_usd=tao_price,
@@ -321,7 +321,7 @@ class PaymentTracker(BittensorTracker):
                 created_tao_lot_id=tao_lot_id,
                 category="Payment",
                 extrinsic_id=transfer.extrinsic_id,
-                notes=f"Payment from {transfer.from_address.ss58[:8]}... at block {transfer.block_number}",
+                notes=f"Payment from {transfer.from_address[:8]}... at block {transfer.block_number}",
             )
             deposits.append(deposit)
 
@@ -364,7 +364,7 @@ class PaymentTracker(BittensorTracker):
         disposal_events: List[DisposalEvent] = []
 
         for t in all_transfers:
-            if t.to_address and t.to_address.ss58 == self.brokerage_ss58:
+            if t.to_address and t.to_address == self.brokerage_ss58:
                 disposal_events.append(
                     DisposalEvent(
                         timestamp=t.timestamp_unix,
@@ -575,6 +575,8 @@ class PaymentTracker(BittensorTracker):
         Clears existing data rows (preserving headers) then appends the
         current sorted lists. Called at the end of each ``run()`` cycle.
         """
+        self._apply_carried_categories()
+
         print("\n💾 Writing all data to sheets...")
 
         self.deposits.sort(key=lambda x: x.timestamp)

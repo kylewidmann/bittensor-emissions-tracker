@@ -39,8 +39,8 @@ def test_process_contract_income(
         int(end_date.timestamp()),
         contract_address=TEST_SMART_CONTRACT_SS58,
         netuid=TEST_SUBNET_ID,
-        delegate=TEST_VALIDATOR_SS58,
-        nominator=TEST_PAYOUT_COLDKEY_SS58,
+        hotkey=TEST_VALIDATOR_SS58,
+        coldkey=TEST_PAYOUT_COLDKEY_SS58,
     )
 
     # Compute expected totals from raw data (alpha is in RAO)

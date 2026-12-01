@@ -342,7 +342,7 @@ class MiningTracker(BittensorTracker):
 
         # Transfers: to brokerage
         for t in all_transfers:
-            if t.to_address and t.to_address.ss58 == self.brokerage_ss58:
+            if t.to_address and t.to_address == self.brokerage_ss58:
                 disposal_events.append(
                     DisposalEvent(
                         timestamp=t.timestamp_unix,
@@ -511,6 +511,8 @@ class MiningTracker(BittensorTracker):
 
     def write_all_data_to_sheets(self):
         """Atomically write all in-memory data to sheets."""
+        self._apply_carried_categories()
+
         print("\n💾 Writing all data to sheets...")
 
         # Sort all data by timestamp before writing

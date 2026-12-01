@@ -117,7 +117,7 @@ def run():
         {
             "label": "Contract",
             "coldkey": config.payout_coldkey_ss58,
-            "hotkey": config.validator_ss58,
+            "hotkeys": config.contract_hotkeys,
             "has_alpha": True,
         }
     )
@@ -127,7 +127,7 @@ def run():
             {
                 "label": "Mining",
                 "coldkey": config.miner_coldkey_ss58,
-                "hotkey": config.miner_hotkey_ss58,
+                "hotkeys": [config.miner_hotkey_ss58],
                 "has_alpha": True,
             }
         )
@@ -137,7 +137,7 @@ def run():
             {
                 "label": "Payment",
                 "coldkey": config.payment_coldkey_ss58,
-                "hotkey": None,
+                "hotkeys": [],
                 "has_alpha": False,
             }
         )
@@ -169,7 +169,7 @@ def run():
     for wallet in wallets:
         label = wallet["label"]
         coldkey = wallet["coldkey"]
-        hotkey = wallet["hotkey"]
+        hotkeys = wallet["hotkeys"]
         has_alpha = wallet["has_alpha"]
 
         print(f"  Fetching {label} wallet balances...", end="", flush=True)
@@ -184,14 +184,20 @@ def run():
             sys.stdout.flush()
 
             if has_alpha:
-                alpha_result = _get_alpha_balance(
-                    client, netuid, hotkey, coldkey, year, month
-                )
-                if alpha_result is None and tao_balance is None:
+                # Sum staked ALPHA across every hotkey the wallet stakes on
+                alpha_results = [
+                    r
+                    for r in (
+                        _get_alpha_balance(client, netuid, hk, coldkey, year, month)
+                        for hk in hotkeys
+                    )
+                    if r is not None
+                ]
+                if not alpha_results and tao_balance is None:
                     continue
 
-                alpha_qty = alpha_result[0] if alpha_result else 0.0
-                alpha_tao = alpha_result[1] if alpha_result else 0.0
+                alpha_qty = sum(r[0] for r in alpha_results)
+                alpha_tao = sum(r[1] for r in alpha_results)
                 alpha_usd = alpha_tao * tao_price
                 tao_bal = tao_balance if tao_balance is not None else 0.0
                 tao_usd = tao_bal * tao_price

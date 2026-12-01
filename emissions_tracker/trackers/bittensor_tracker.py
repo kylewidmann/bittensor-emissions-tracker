@@ -1,7 +1,7 @@
 import time
 from abc import abstractmethod
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional, Tuple
 
 import backoff
@@ -19,6 +19,7 @@ from emissions_tracker.models import (
     GainType,
     LotStatus,
     SourceType,
+    StakeAction,
     TaoLot,
     TaoLotConsumption,
     TaoStatsDelegation,
@@ -39,6 +40,84 @@ def _row_ts(row: list, ts_idx: int) -> int:
 
 SECONDS_PER_DAY = 86400
 RAO_PER_TAO = 10**9
+
+# Upper bound on a single day's emissions as a fraction of the closing balance,
+# applied only to days following an inferred empty position. Real daily
+# emissions are ~0.1%; anything above this means a snapshot is missing rather
+# than the position actually having been empty.
+MAX_EMISSION_FRACTION_AFTER_EMPTY = 0.01
+
+
+def _day_offset(day: str, days: int) -> str:
+    """Shift a 'YYYY-MM-DD' string by ``days``."""
+    return (
+        datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        + timedelta(days=days)
+    ).strftime("%Y-%m-%d")
+
+
+def _empty_position_snapshot(
+    day: str, hotkey: str, coldkey: str, netuid: int, block_number: int
+) -> TaoStatsStakeBalance:
+    """Zero-balance end-of-day snapshot for a day TaoStats has no row for."""
+    return TaoStatsStakeBalance(
+        block_number=block_number,
+        timestamp=f"{day}T23:59:59Z",
+        hotkey_name="",
+        hotkey=hotkey,
+        coldkey=coldkey,
+        netuid=netuid,
+        balance="0",
+        balance_as_tao="0",
+    )
+
+
+def _fill_empty_position_days(
+    balances_by_day: dict[str, TaoStatsStakeBalance],
+    delegations_by_day: dict[str, list[TaoStatsDelegation]],
+    hotkey: str,
+    coldkey: str,
+    netuid: int,
+) -> set[str]:
+    """Insert zero snapshots for days the position was empty. Mutates the dict.
+
+    TaoStats only records a daily snapshot while a position holds a balance at
+    end of day, so a position that is opened or closed leaves no row for its
+    empty days. Two cases are inferred:
+
+    - A day with stake events but no snapshot: the position was emptied by
+      end of day (e.g. a full unstake, or staked and unstaked the same day).
+    - The day before a position's first snapshot, when that first day has a
+      stake: the position opened from zero.
+
+    Returns the set of days that were filled in.
+    """
+    filled: set[str] = set()
+    for day, events in delegations_by_day.items():
+        if day not in balances_by_day:
+            block = max(e.block_number for e in events)
+            balances_by_day[day] = _empty_position_snapshot(
+                day, hotkey, coldkey, netuid, block
+            )
+            filled.add(day)
+
+    if balances_by_day:
+        first_day = min(balances_by_day)
+        opened = any(
+            e.action == StakeAction.STAKE for e in delegations_by_day.get(first_day, [])
+        )
+        if opened:
+            prev_day = _day_offset(first_day, -1)
+            balances_by_day[prev_day] = _empty_position_snapshot(
+                prev_day,
+                hotkey,
+                coldkey,
+                netuid,
+                balances_by_day[first_day].block_number,
+            )
+            filled.add(prev_day)
+
+    return filled
 
 
 def _is_rate_limit_error(e: Exception) -> bool:
@@ -66,6 +145,19 @@ class BittensorTracker:
 
     @abstractmethod
     def run(self, start_time: int, end_time: Optional[int] = None): ...
+
+    def _tracked_hotkeys(self) -> List[str]:
+        """Hotkeys whose positions this ledger tracks.
+
+        Subclasses that stake on several hotkeys set ``self.hotkeys``; otherwise
+        the single ``hotkey_ss58`` is used. ALPHA on one subnet is the same asset
+        on every hotkey, so all tracked positions share one pool of lots.
+        """
+        hotkeys = getattr(self, "hotkeys", None)
+        if hotkeys:
+            return list(hotkeys)
+        hotkey = getattr(self, "hotkey_ss58", "")
+        return [hotkey] if hotkey else []
 
     @staticmethod
     def _resolve_time_window(
@@ -146,8 +238,13 @@ class BittensorTracker:
         ),
     )
     def _get_records_with_retry(self, worksheet):
-        """Get all records from a worksheet with retry logic for rate limiting."""
-        return worksheet.get_all_records()
+        """Get all records from a worksheet with retry logic for rate limiting.
+
+        Reads unformatted values: the default (formatted) read returns what the
+        sheet displays, ~10 significant digits, which silently rounds ALPHA/TAO
+        quantities by up to hundreds of RAO and lot USD bases on reload.
+        """
+        return worksheet.get_all_records(value_render_option="UNFORMATTED_VALUE")
 
     @backoff.on_exception(
         backoff.expo,
@@ -327,65 +424,94 @@ class BittensorTracker:
             f"timestamp > {max_timestamp}",
         )
 
-    def _reset_surviving_alpha_lots(self, income_sheet) -> int:
-        """Reset all ALPHA lots on a sheet to full remaining / Open status.
+    @staticmethod
+    def _status_for(remaining: int, original: int) -> LotStatus:
+        if remaining == 0:
+            return LotStatus.CLOSED
+        return LotStatus.OPEN if remaining == original else LotStatus.PARTIAL
 
-        Used after disposals are cleared so that surviving lots reflect no
-        consumption.  Returns the number of lots reset.
+    def _restore_surviving_lot_balances(self) -> Tuple[List[AlphaLot], List[TaoLot]]:
+        """Recompute each surviving lot's remaining from the surviving disposals.
+
+        After a regenerate deletes disposals on/after the start date, a
+        surviving lot's remaining must equal its original amount minus what the
+        surviving (earlier) disposals consumed, as recorded in their consumed-lot
+        columns. Resetting to "full" would undo those earlier disposals, and
+        leaving it untouched would keep consumption by the deleted ones (which
+        then get re-consumed). Filed lots are restored the same way: the result
+        is exactly their state at the freeze, derived only from filed records.
+
+        Returns the ALPHA and TAO lots whose remaining/status changed.
         """
-        try:
-            records = income_sheet.get_all_records()
-        except Exception as e:
-            print(f"  Warning: Could not load income sheet: {e}")
-            return 0
-        headers = AlphaLot.sheet_headers()
-        rao_col = col_idx_to_letter("Alpha RAO Remaining", headers)
-        status_col = col_idx_to_letter("Status", headers)
-        frozen_until = self.config.frozen_until_timestamp
-        updates = []
-        for idx, rec in enumerate(records, start=2):
-            if rec.get("Alpha RAO", 0) <= 0:
-                continue
-            # Never overwrite a filed lot's remaining/status.
-            if (
-                frozen_until is not None
-                and int(rec.get("Timestamp", 0) or 0) < frozen_until
-            ):
-                continue
-            updates.append({"range": f"{rao_col}{idx}", "values": [[rec["Alpha RAO"]]]})
-            updates.append({"range": f"{status_col}{idx}", "values": [["Open"]]})
-        if updates:
-            income_sheet.batch_update(updates, value_input_option="RAW")
-        return len(updates) // 2
+        alpha_used: defaultdict[str, int] = defaultdict(int)
+        for disposal in [*self.sales, *getattr(self, "expenses", [])]:
+            for c in disposal.consumed_lots:
+                alpha_used[c.lot_id] += round(c.alpha_consumed * RAO_PER_TAO)
 
-    def _reset_surviving_tao_lots(self, tao_lots_sheet) -> int:
-        """Reset all TAO lots on a sheet to full remaining / Open status.
+        tao_used: defaultdict[str, int] = defaultdict(int)
+        for transfer in self.transfers:
+            for t in transfer.consumed_tao_lots:
+                tao_used[t.lot_id] += round(t.tao_consumed * RAO_PER_TAO)
+        for expense in getattr(self, "expenses", []):
+            for t in expense.tao_fee_consumed_lots:
+                tao_used[t.lot_id] += round(t.tao_consumed * RAO_PER_TAO)
 
-        Returns the number of lots reset.
-        """
-        try:
-            records = tao_lots_sheet.get_all_records()
-        except Exception as e:
-            print(f"  Warning: Could not load TAO lots sheet: {e}")
+        changed_alpha: List[AlphaLot] = []
+        for lot in self.alpha_lots:
+            remaining = lot.alpha_rao - alpha_used.pop(lot.lot_id, 0)
+            if remaining < 0:
+                raise ValueError(
+                    f"Surviving disposals consume more than ALPHA lot {lot.lot_id} holds"
+                )
+            status = self._status_for(remaining, lot.alpha_rao)
+            if (remaining, status) != (lot.alpha_rao_remaining, lot.status):
+                lot.alpha_rao_remaining, lot.status = remaining, status
+                changed_alpha.append(lot)
+
+        changed_tao: List[TaoLot] = []
+        for tao_lot in self.tao_lots:
+            remaining = tao_lot.rao - tao_used.pop(tao_lot.lot_id, 0)
+            if remaining < 0:
+                raise ValueError(
+                    f"Surviving disposals consume more than TAO lot {tao_lot.lot_id} holds"
+                )
+            status = self._status_for(remaining, tao_lot.rao)
+            if (remaining, status) != (tao_lot.rao_remaining, tao_lot.status):
+                tao_lot.rao_remaining, tao_lot.status = remaining, status
+                changed_tao.append(tao_lot)
+
+        orphans = sorted(k for k, v in {**alpha_used, **tao_used}.items() if v)
+        if orphans:
+            raise ValueError(
+                f"Surviving disposals reference lots that no longer exist: {orphans[:5]}"
+            )
+        return changed_alpha, changed_tao
+
+    def _write_lot_balances(
+        self, worksheet, lots: list, id_header: str, remaining_header: str, headers
+    ) -> int:
+        """Write remaining/status for the given lots to their rows on a sheet."""
+        by_id = {lot.lot_id: lot for lot in lots}
+        if not by_id:
             return 0
-        headers = TaoLot.sheet_headers()
-        rao_col = col_idx_to_letter("TAO RAO Remaining", headers)
+        rao_col = col_idx_to_letter(remaining_header, headers)
         status_col = col_idx_to_letter("Status", headers)
-        frozen_until = self.config.frozen_until_timestamp
+        remaining_attr = (
+            "alpha_rao_remaining" if hasattr(lots[0], "alpha_rao") else "rao_remaining"
+        )
         updates = []
-        for idx, rec in enumerate(records, start=2):
-            if rec.get("TAO RAO", 0) <= 0:
+        for idx, rec in enumerate(self._get_records_with_retry(worksheet), start=2):
+            lot = by_id.get(str(rec.get(id_header, "")))
+            if lot is None:
                 continue
-            # Never overwrite a filed lot's remaining/status.
-            if (
-                frozen_until is not None
-                and int(rec.get("Timestamp", 0) or 0) < frozen_until
-            ):
-                continue
-            updates.append({"range": f"{rao_col}{idx}", "values": [[rec["TAO RAO"]]]})
-            updates.append({"range": f"{status_col}{idx}", "values": [["Open"]]})
+            updates.append(
+                {"range": f"{rao_col}{idx}", "values": [[getattr(lot, remaining_attr)]]}
+            )
+            updates.append(
+                {"range": f"{status_col}{idx}", "values": [[lot.status.value]]}
+            )
         if updates:
-            tao_lots_sheet.batch_update(updates, value_input_option="RAW")
+            worksheet.batch_update(updates, value_input_option="RAW")
         return len(updates) // 2
 
     @abstractmethod
@@ -436,6 +562,10 @@ class BittensorTracker:
         # start_time - 1 catches the opening-balance lot (always at start_time - 1)
         lot_threshold = start_time - 1
 
+        # Categories are entered by hand and can't be re-derived from the chain;
+        # remember them so the recreated rows get them back.
+        self._carried_categories = self._categories_from(start_time)
+
         # Delete income lots >= lot_threshold
         for income_ws, label in self._get_regen_income_sheets():
             self._delete_sheet_rows_where_timestamp_gte(
@@ -463,23 +593,66 @@ class BittensorTracker:
                 self.tao_lots_sheet, "Timestamp", end_time, self.tao_lots_sheet.title
             )
 
-        # Reset surviving lots (before start_time) to undo consumption by
-        # now-deleted disposals
-        alpha_reset = 0
+        # Reload what survived, then rebuild each surviving lot's remaining
+        # from the surviving disposals and persist only what changed.
+        self._reload_after_regenerate()
+        changed_alpha, changed_tao = self._restore_surviving_lot_balances()
+        alpha_written = 0
         for income_ws, _ in self._get_regen_income_sheets():
-            alpha_reset += self._reset_surviving_alpha_lots(income_ws)
-        tao_reset = self._reset_surviving_tao_lots(self.tao_lots_sheet)
-        if alpha_reset:
-            print(f"  ✓ Reset {alpha_reset} surviving ALPHA lots")
-        if tao_reset:
-            print(f"  ✓ Reset {tao_reset} surviving TAO lots")
+            alpha_written += self._write_lot_balances(
+                income_ws,
+                changed_alpha,
+                "Lot ID",
+                "Alpha RAO Remaining",
+                AlphaLot.sheet_headers(),
+            )
+        tao_written = self._write_lot_balances(
+            self.tao_lots_sheet,
+            changed_tao,
+            "TAO Lot ID",
+            "TAO RAO Remaining",
+            TaoLot.sheet_headers(),
+        )
+        if alpha_written or tao_written:
+            print(
+                f"  ✓ Restored {alpha_written} ALPHA and {tao_written} TAO lot balances "
+                "from surviving disposals"
+            )
 
         self._reset_regen_timestamps(start_time)
 
-        # Reload in-memory state from the now-pruned sheets
-        self._reload_after_regenerate()
-
         print("✓ Regenerate complete\n")
+
+    def _categorized_items(self) -> list:
+        """In-memory records that carry a hand-entered Category."""
+        return [
+            *self.alpha_lots,
+            *getattr(self, "expenses", []),
+            *getattr(self, "deposits", []),
+        ]
+
+    def _categories_from(self, start_time: int) -> dict:
+        """Map extrinsic id -> category for categorized records at/after start_time."""
+        return {
+            item.extrinsic_id: item.category
+            for item in self._categorized_items()
+            if item.timestamp >= start_time - 1
+            and getattr(item, "category", "")
+            and getattr(item, "extrinsic_id", "")
+        }
+
+    def _apply_carried_categories(self) -> int:
+        """Restore categories captured by regenerate onto recreated records."""
+        carried = getattr(self, "_carried_categories", {})
+        applied = 0
+        for item in self._categorized_items():
+            category = carried.get(getattr(item, "extrinsic_id", "") or "")
+            if category and not getattr(item, "category", ""):
+                item.category = category
+                applied += 1
+        if applied:
+            print(f"  ✓ Restored {applied} hand-entered categories")
+        return applied
 
     def _reload_after_regenerate(self):
         """Reload in-memory data and counters from sheets after regeneration."""
@@ -668,7 +841,7 @@ class BittensorTracker:
         """
         # Find matching fee transfer (may be absent when unstaking to same coldkey - no transfer)
         fee_transfer = transfers_by_extrinsic.get(undelegate.extrinsic_id)
-        if undelegate.nominator.ss58 != self.coldkey_ss58 and not fee_transfer:
+        if undelegate.coldkey != self.coldkey_ss58 and not fee_transfer:
             raise ValueError(
                 f"No fee transfer found for extrinsic {undelegate.extrinsic_id} "
                 f"at block {undelegate.block_number}. This indicates a data integrity issue."
@@ -683,8 +856,11 @@ class BittensorTracker:
             fee_transfer.amount_rao + fee_transfer.fee_rao if fee_transfer else 0
         )
 
-        # Consume ALPHA lots for this sale
-        alpha_rao_needed = int(undelegate.alpha)
+        # The protocol charges its swap fee in ALPHA on top of the ALPHA sold
+        # (TaoStats reports it as the unstake ``fee``), so the position gives
+        # up alpha + fee. Consume both; the fee is expensed at FMV below.
+        alpha_fee_rao = int(undelegate.fee or 0)
+        alpha_rao_needed = int(undelegate.alpha) + alpha_fee_rao
         consumed_lots, total_basis = self._consume_alpha_lots(
             alpha_rao_needed, undelegate.timestamp_unix
         )
@@ -708,8 +884,20 @@ class BittensorTracker:
         network_fee_usd = network_fee_tao * tao_price_usd
         slippage_usd = undelegate.slippage * tao_price_usd
 
-        # Calculate gain/loss
-        realized_gain_loss = usd_proceeds - total_basis
+        # Value the ALPHA fee at the swap's spot price (fall back to the
+        # executed price when the event has no spot price).
+        alpha_fee = alpha_fee_rao / RAO_PER_TAO
+        usd_per_alpha = (
+            undelegate.alpha_price_in_usd
+            if undelegate.alpha_price_in_usd
+            else undelegate.usd / (undelegate.alpha / RAO_PER_TAO)
+        )
+        alpha_fee_usd = alpha_fee * usd_per_alpha
+
+        # Gain/loss: the fee ALPHA is disposed at FMV just like the ALPHA sold,
+        # so amount realized = TAO proceeds + fee FMV, against the basis of all
+        # ALPHA consumed. The fee itself is journalized as Blockchain Fees.
+        realized_gain_loss = usd_proceeds + alpha_fee_usd - total_basis
 
         # Determine gain type (short-term if held < 1 year)
         oldest_lot_timestamp = min(c.acquisition_timestamp for c in consumed_lots)
@@ -756,6 +944,8 @@ class BittensorTracker:
             slippage_usd=slippage_usd,
             network_fee_tao=network_fee_tao,
             network_fee_usd=network_fee_usd,
+            alpha_fee=alpha_fee,
+            alpha_fee_usd=alpha_fee_usd,
             extrinsic_id=undelegate.extrinsic_id,
             notes=f"Alpha sale at block {undelegate.block_number}",
         )
@@ -870,39 +1060,54 @@ class BittensorTracker:
             return []
 
         extended_start_time = start_time - SECONDS_PER_DAY
+        hotkeys = self._tracked_hotkeys()
 
-        stake_balances = self.wallet_client.get_stake_balance_history(
-            netuid=self.subnet_id,
-            hotkey=self.hotkey_ss58,
-            coldkey=self.coldkey_ss58,
-            start_time=extended_start_time,
-            end_time=end_time,
-        )
-
-        if not stake_balances:
-            print(f"ℹ️  No {label} balance history found")
-            return []
-
-        delegations = self.wallet_client.get_delegations(
-            netuid=self.subnet_id,
-            delegate=self.hotkey_ss58,
-            nominator=self.coldkey_ss58,
-            start_time=start_time,
-            end_time=end_time,
-        )
-
-        min_ts = min(b.timestamp_unix for b in stake_balances)
-        max_ts = max(b.timestamp_unix for b in stake_balances)
-        print("  Pre-fetching TAO prices for actual event timestamps...")
-        self.price_client.get_prices_in_range("TAO", min_ts, max_ts)
-
-        alpha_lots = self._calculate_daily_emissions(stake_balances, delegations)
-
-        for lot in alpha_lots:
-            lot.source_type = source_type
-            lot.notes = lot.notes.replace(
-                "Staking emissions", f"{label.capitalize()} emissions"
+        alpha_lots: list[AlphaLot] = []
+        for hotkey in hotkeys:
+            stake_balances = self.wallet_client.get_stake_balance_history(
+                netuid=self.subnet_id,
+                hotkey=hotkey,
+                coldkey=self.coldkey_ss58,
+                start_time=extended_start_time,
+                end_time=end_time,
             )
+            delegations = self.wallet_client.get_delegations(
+                netuid=self.subnet_id,
+                hotkey=hotkey,
+                coldkey=self.coldkey_ss58,
+                start_time=start_time,
+                end_time=end_time,
+            )
+
+            if not stake_balances and not delegations:
+                print(f"ℹ️  No {label} activity on hotkey {hotkey[:8]}...")
+                continue
+
+            if stake_balances:
+                min_ts = min(b.timestamp_unix for b in stake_balances)
+                max_ts = max(b.timestamp_unix for b in stake_balances)
+                print("  Pre-fetching TAO prices for actual event timestamps...")
+                self.price_client.get_prices_in_range("TAO", min_ts, max_ts)
+
+            hotkey_lots = self._calculate_daily_emissions(
+                stake_balances, delegations, hotkey=hotkey
+            )
+            for lot in hotkey_lots:
+                lot.source_type = source_type
+                lot.notes = lot.notes.replace(
+                    "Staking emissions", f"{label.capitalize()} emissions"
+                )
+                if len(hotkeys) > 1:
+                    lot.notes += f" (hotkey {hotkey[:8]}...)"
+            alpha_lots.extend(hotkey_lots)
+
+        # Emission lots are dated at the start of their day, so the window resumes
+        # inside the last recorded day; drop days the ledger already has.
+        already_recorded = self.last_staking_income_timestamp
+        alpha_lots = sorted(
+            (lot for lot in alpha_lots if lot.timestamp > already_recorded),
+            key=lambda lot: lot.timestamp,
+        )
 
         if alpha_lots:
             self.alpha_lots.extend(alpha_lots)
@@ -931,35 +1136,64 @@ class BittensorTracker:
         self,
         stake_balances: list[TaoStatsStakeBalance],
         delegations: list[TaoStatsDelegation],
+        hotkey: Optional[str] = None,
     ) -> list[AlphaLot]:
-        """Calculate daily staking emissions from balance changes.
+        """Calculate daily staking emissions from balance changes on one position.
 
-        Formula: emissions = current_balance - prev_balance - SUM(DELEGATE.alpha) + SUM(UNDELEGATE.alpha)
+        Formula:
+            emissions = current_balance - prev_balance
+                        - SUM(STAKE.alpha) + SUM(UNSTAKE.alpha) + SUM(UNSTAKE.fee)
+
+        Each unstake also removes its ALPHA swap fee from the position; the sale
+        disposes of it, so it is added back here rather than netted against the
+        day's emissions. After that a day can't be negative: if it is, ALPHA
+        left the position in a way the ledger doesn't model and the run stops.
+
+        Days the position was empty have no TaoStats snapshot; they are filled
+        in as zero balances (see ``_fill_empty_position_days``).
 
         Args:
-            stake_balances: List of stake balance snapshots
-            delegations: List of DELEGATE/UNDELEGATE events
+            stake_balances: Stake balance snapshots for one coldkey/hotkey position
+            delegations: Stake/unstake events for the same position
+            hotkey: The position's hotkey (defaults to ``hotkey_ss58``)
 
         Returns:
             List of AlphaLot objects for days with positive emissions
         """
-        # Group balances by day (using date at 23:59:59)
-        balances_by_day: defaultdict[str, TaoStatsStakeBalance] = defaultdict(
-            TaoStatsStakeBalance
-        )
+        # Keep the latest snapshot per day (end-of-day balance)
+        balances_by_day: dict[str, TaoStatsStakeBalance] = {}
         for balance in stake_balances:
-            if balance.day in balances_by_day:
-                if balance.timestamp_unix > balances_by_day[balance.day].timestamp_unix:
-                    balances_by_day[balance.day] = balance
-            else:
+            existing = balances_by_day.get(balance.day)
+            if existing is None or balance.timestamp_unix > existing.timestamp_unix:
                 balances_by_day[balance.day] = balance
 
-        # Group delegation events by day
+        # Group events by the snapshot period they fall in: an event after its
+        # day's end-of-day snapshot (e.g. 23:59:50 vs a 23:59:48 snapshot) is
+        # reflected in the next day's balance.
         delegations_by_day: defaultdict[str, list[TaoStatsDelegation]] = defaultdict(
             list
         )
         for delegation in delegations:
-            delegations_by_day[delegation.day].append(delegation)
+            day = delegation.day
+            snapshot = balances_by_day.get(day)
+            if (
+                snapshot is not None
+                and delegation.timestamp_unix > snapshot.timestamp_unix
+            ):
+                day = _day_offset(day, 1)
+            delegations_by_day[day].append(delegation)
+
+        hotkey = hotkey or str(getattr(self, "hotkey_ss58", ""))
+
+        # Only completed days can be inferred empty; today's snapshot isn't due yet.
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        filled_days = _fill_empty_position_days(
+            balances_by_day,
+            {d: e for d, e in delegations_by_day.items() if d < today},
+            hotkey=hotkey,
+            coldkey=self.coldkey_ss58,
+            netuid=self.subnet_id,
+        )
 
         # Calculate emissions for each day
         alpha_lots = []
@@ -980,27 +1214,59 @@ class BittensorTracker:
 
             # Adjust for DELEGATE (outflows - reduce emissions) and UNDELEGATE (inflows - already in balance)
             alpha_inflow_rao = sum(
-                e.alpha for e in day_events if e.action == "DELEGATE"
+                e.alpha for e in day_events if e.action == StakeAction.STAKE
             )
             alpha_outflow_rao = sum(
-                e.alpha for e in day_events if e.action == "UNDELEGATE"
+                e.alpha for e in day_events if e.action == StakeAction.UNSTAKE
             )
 
-            # Calculate net emissions
-            # emissions = balance_change - delegates + undelegates
-            emissions_alpha_rao = (
-                balance_change_alpha_rao - alpha_inflow_rao + alpha_outflow_rao
+            # ALPHA swap fees charged on the day's unstakes (disposed by the sales)
+            alpha_fee_rao = sum(
+                int(e.fee or 0) for e in day_events if e.action == StakeAction.UNSTAKE
             )
+
+            # emissions = balance_change - stakes + unstakes + unstake fees
+            emissions_alpha_rao = (
+                balance_change_alpha_rao
+                - alpha_inflow_rao
+                + alpha_outflow_rao
+                + alpha_fee_rao
+            )
+
+            if emissions_alpha_rao < 0:
+                raise ValueError(
+                    f"Unexplained ALPHA decrease of {-emissions_alpha_rao / RAO_PER_TAO:.9f} "
+                    f"on {current_day} (hotkey {hotkey}): balance went "
+                    f"{prev_balance.balance_as_alpha_rao / RAO_PER_TAO:.9f} -> "
+                    f"{current_balance.balance_as_alpha_rao / RAO_PER_TAO:.9f} with "
+                    f"{alpha_inflow_rao / RAO_PER_TAO:.9f} staked, "
+                    f"{alpha_outflow_rao / RAO_PER_TAO:.9f} unstaked and "
+                    f"{alpha_fee_rao / RAO_PER_TAO:.9f} in swap fees. The books would "
+                    "no longer match the chain; investigate before continuing."
+                )
+
+            # After an inferred-empty day, emissions can only accrue on what was
+            # staked since; bound them by the larger of closing balance and inflow.
+            if (
+                prev_day in filled_days
+                and emissions_alpha_rao
+                > MAX_EMISSION_FRACTION_AFTER_EMPTY
+                * max(current_balance.balance_as_alpha_rao, alpha_inflow_rao)
+            ):
+                raise ValueError(
+                    f"Implausible emissions of {emissions_alpha_rao / RAO_PER_TAO:.4f} ALPHA "
+                    f"on {current_day} after an inferred empty position on {prev_day} "
+                    f"(hotkey {hotkey}). TaoStats is "
+                    "likely missing a balance snapshot for that day."
+                )
 
             # Only create lots for positive emissions
             if emissions_alpha_rao > 0:
-                if current_balance.balance_as_alpha_rao == 0:
-                    continue
-
-                alpha_price_tao_rao = (
-                    current_balance.balance_as_tao_rao
-                    / current_balance.balance_as_alpha_rao
+                alpha_price_tao_rao = self._alpha_price_in_tao(
+                    current_balance, day_events, prev_balance
                 )
+                if alpha_price_tao_rao is None:
+                    continue
 
                 # Get TAO price for FMV calculation
                 tao_price = self.price_client.get_price_at_timestamp(
@@ -1042,6 +1308,30 @@ class BittensorTracker:
                 alpha_lots.append(lot)
 
         return alpha_lots
+
+    @staticmethod
+    def _alpha_price_in_tao(
+        balance: TaoStatsStakeBalance,
+        day_events: list[TaoStatsDelegation],
+        prev_balance: Optional[TaoStatsStakeBalance] = None,
+    ) -> Optional[float]:
+        """ALPHA price in TAO for valuing a day's emissions.
+
+        Uses the end-of-day snapshot ratio. When the position ended the day
+        empty there is no ratio, so fall back to the day's latest priced stake
+        event (stake moves between hotkeys carry no price and are skipped),
+        then to the previous snapshot's ratio. None if nothing is priced.
+        """
+        if balance.balance_as_alpha_rao > 0:
+            return balance.balance_as_tao_rao / balance.balance_as_alpha_rao
+        for event in sorted(day_events, key=lambda e: e.timestamp_unix, reverse=True):
+            if event.alpha_price_in_tao and event.alpha_price_in_tao > 0:
+                return float(event.alpha_price_in_tao)
+            if event.amount > 0 and event.alpha > 0:
+                return event.amount / event.alpha
+        if prev_balance is not None and prev_balance.balance_as_alpha_rao > 0:
+            return prev_balance.balance_as_tao_rao / prev_balance.balance_as_alpha_rao
+        return None
 
     # -------------------------------------------------------------------------
     # Disposal Processing Framework
@@ -1110,15 +1400,20 @@ class BittensorTracker:
         Returns:
             Tuple of (all_delegations, all_transfers)
         """
-        # Fetch all UNDELEGATE events (covers both sales and expenses)
-        all_delegations = self.wallet_client.get_delegations(
-            netuid=self.subnet_id,
-            delegate=self.hotkey_ss58,
-            nominator=self.coldkey_ss58,
-            start_time=start_time,
-            end_time=end_time,
-            action="UNDELEGATE",
-        )
+        # Fetch all unstake events on every tracked hotkey (covers sales and expenses)
+        all_delegations: List[TaoStatsDelegation] = []
+        for hotkey in self._tracked_hotkeys():
+            all_delegations.extend(
+                self.wallet_client.get_delegations(
+                    netuid=self.subnet_id,
+                    hotkey=hotkey,
+                    coldkey=self.coldkey_ss58,
+                    start_time=start_time,
+                    end_time=end_time,
+                    action=StakeAction.UNSTAKE,
+                )
+            )
+        all_delegations.sort(key=lambda d: d.timestamp_unix)
 
         # Fetch all transfers (covers both fee transfers and brokerage transfers)
         all_transfers = self.wallet_client.get_transfers(
@@ -1226,8 +1521,10 @@ class BittensorTracker:
     # On-chain Balance Verification
     # -------------------------------------------------------------------------
 
-    BALANCE_TOLERANCE_TAO = 0.001
-    BALANCE_TOLERANCE_ALPHA = 0.001
+    # Books must match the chain to the RAO; 10 RAO absorbs float rounding of
+    # values stored in sheets. (0.001 used to hide a 0.0003 TAO discrepancy.)
+    BALANCE_TOLERANCE_TAO = 1e-8
+    BALANCE_TOLERANCE_ALPHA = 1e-8
 
     def _months_with_lot_data(self, year: int) -> list[str]:
         """Return sorted list of YYYY-MM strings with any lot or disposal activity."""
@@ -1311,19 +1608,22 @@ class BittensorTracker:
         print(f"\n  Balance verification for {year_month} ({wallet_label}):")
 
         # --- ALPHA (staked) via event-stream reconstruction ---
-        if getattr(self, "hotkey_ss58", "") and getattr(self, "subnet_id", None):
+        if self._tracked_hotkeys() and getattr(self, "subnet_id", None):
             try:
-                stake_balances = self.wallet_client.get_stake_balance_history(
-                    netuid=self.subnet_id,
-                    hotkey=self.hotkey_ss58,
-                    coldkey=self.coldkey_ss58,
-                    start_time=eom_start,
-                    end_time=eom_end,
-                )
+                # Sum end-of-month balances across all tracked positions; a
+                # position with no snapshot that day was empty.
                 onchain_alpha = 0.0
-                if stake_balances:
-                    latest = max(stake_balances, key=lambda b: b.timestamp_unix)
-                    onchain_alpha = latest.balance_as_alpha_float
+                for hotkey in self._tracked_hotkeys():
+                    stake_balances = self.wallet_client.get_stake_balance_history(
+                        netuid=self.subnet_id,
+                        hotkey=hotkey,
+                        coldkey=self.coldkey_ss58,
+                        start_time=eom_start,
+                        end_time=eom_end,
+                    )
+                    if stake_balances:
+                        latest = max(stake_balances, key=lambda b: b.timestamp_unix)
+                        onchain_alpha += latest.balance_as_alpha_float
 
                 alpha_acquired = sum(
                     lot.alpha_rao / RAO_PER_TAO
@@ -1345,12 +1645,12 @@ class BittensorTracker:
                 diff = abs(book_alpha - onchain_alpha)
                 if diff <= self.BALANCE_TOLERANCE_ALPHA:
                     print(
-                        f"    ALPHA: book={book_alpha:<12.4f} on-chain={onchain_alpha:<12.4f} OK"
+                        f"    ALPHA: book={book_alpha:<16.9f} on-chain={onchain_alpha:<16.9f} OK"
                     )
                 else:
                     print(
-                        f"    ALPHA: book={book_alpha:<12.4f} on-chain={onchain_alpha:<12.4f} "
-                        f"WARNING: diff={diff:.4f}"
+                        f"    ALPHA: book={book_alpha:<16.9f} on-chain={onchain_alpha:<16.9f} "
+                        f"WARNING: diff={diff:.9f}"
                     )
                     all_ok = False
 
@@ -1402,17 +1702,23 @@ class BittensorTracker:
                 for t in getattr(self, "transfers", [])
                 if t.timestamp <= eom_end
             )
-            book_tao = tao_acquired - tao_transferred
+            # TAO transaction fees on stake transfers come out of free TAO too
+            tao_fees = sum(
+                e.network_fee_tao
+                for e in getattr(self, "expenses", [])
+                if e.timestamp <= eom_end
+            )
+            book_tao = tao_acquired - tao_transferred - tao_fees
 
             diff = abs(book_tao - onchain_tao)
             if diff <= self.BALANCE_TOLERANCE_TAO:
                 print(
-                    f"    TAO:   book={book_tao:<12.4f} on-chain={onchain_tao:<12.4f} OK"
+                    f"    TAO:   book={book_tao:<16.9f} on-chain={onchain_tao:<16.9f} OK"
                 )
             else:
                 print(
-                    f"    TAO:   book={book_tao:<12.4f} on-chain={onchain_tao:<12.4f} "
-                    f"WARNING: diff={diff:.4f} TAO"
+                    f"    TAO:   book={book_tao:<16.9f} on-chain={onchain_tao:<16.9f} "
+                    f"WARNING: diff={diff:.9f} TAO"
                 )
                 all_ok = False
 

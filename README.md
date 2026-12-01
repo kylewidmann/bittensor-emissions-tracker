@@ -52,6 +52,14 @@ export VALIDATOR_SS58="your-validator-hotkey"
 export SMART_CONTRACT_SS58="smart-contract-address"
 export TRACKER_SHEET_ID="your-google-sheet-id"
 
+# Optional: other hotkeys the payout coldkey stakes on (comma-separated).
+# VALIDATOR_SS58 is always included; all hotkeys share one pool of ALPHA lots.
+export CONTRACT_HOTKEYS_SS58="old-validator-hotkey,payout-hotkey"
+# Optional: other payers whose stake transfers count as contract income,
+# as a JSON object of address -> label (the label goes in the lot notes).
+# SMART_CONTRACT_SS58 is always included.
+export CONTRACT_INCOME_SOURCES='{"payer-address": "OpCo multisig"}'
+
 # Mining Tracker (optional - only if tracking mining)
 export MINER_HOTKEY_SS58="your-miner-hotkey"
 export MINING_TRACKER_SHEET_ID="your-mining-google-sheet-id"
@@ -185,10 +193,14 @@ Recommended year-end routine:
 3. Set `FROZEN_THROUGH` to the last day of the filed year.
 4. Keep using the same workbook for the new year.
 
-> Note: regenerating the open year while frozen carryover lots exist is not yet
-> fully supported — the run will error rather than silently corrupt filed basis.
-> To fully recompute a year that consumes frozen carryover lots, restore from the
-> archived copy.
+To recompute the open year, regenerate from the first unfrozen day, e.g.
+`track-contract --mode auto --start-date 2026-01-01 --regenerate`. Rows on or
+after that date are deleted and rebuilt from the chain; every surviving lot
+(including filed carryover lots) has its remaining balance rebuilt from the
+surviving disposals' consumed-lot records, and hand-entered categories on
+recreated rows are carried over. Filed rows are never deleted or edited. The
+Journal Entries tab is not part of regenerate: remove the open year's rows and
+regenerate them with `--mode journal --year`.
 
 ## Wave Accounting Integration
 

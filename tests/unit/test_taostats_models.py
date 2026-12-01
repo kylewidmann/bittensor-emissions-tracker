@@ -15,6 +15,7 @@ import pytest
 
 from emissions_tracker.clients.taostats import TaoStatsAPIClient
 from emissions_tracker.models import (
+    StakeAction,
     TaoStatsDelegation,
     TaoStatsStakeBalance,
     TaoStatsTransfer,
@@ -54,10 +55,8 @@ def verify_transfer_matches_raw(transfer: TaoStatsTransfer, raw: Dict[str, Any])
     assert transfer.extrinsic_id == raw["extrinsic_id"]
     assert transfer.amount == raw["amount"]
     assert transfer.fee == raw.get("fee")
-    assert transfer.from_address.ss58 == raw["from"]["ss58"]
-    assert transfer.from_address.hex == raw["from"]["hex"]
-    assert transfer.to_address.ss58 == raw["to"]["ss58"]
-    assert transfer.to_address.hex == raw["to"]["hex"]
+    assert transfer.from_address == raw["from"]
+    assert transfer.to_address == raw["to"]
 
 
 def verify_stake_balance_matches_raw(
@@ -70,38 +69,26 @@ def verify_stake_balance_matches_raw(
     assert stake_balance.netuid == raw["netuid"]
     assert stake_balance.balance == raw["balance"]
     assert stake_balance.balance_as_tao == raw["balance_as_tao"]
-    assert stake_balance.hotkey.ss58 == raw["hotkey"]["ss58"]
-    assert stake_balance.hotkey.hex == raw["hotkey"]["hex"]
-    assert stake_balance.coldkey.ss58 == raw["coldkey"]["ss58"]
-    assert stake_balance.coldkey.hex == raw["coldkey"]["hex"]
+    assert stake_balance.hotkey == raw["hotkey"]
+    assert stake_balance.coldkey == raw["coldkey"]
 
 
 def verify_delegation_matches_raw(delegation: TaoStatsDelegation, raw: Dict[str, Any]):
     """Verify a TaoStatsDelegation model matches raw JSON."""
     assert delegation.block_number == raw["block_number"]
     assert delegation.timestamp == raw["timestamp"]
-    assert delegation.action == raw["action"]
+    assert delegation.action == StakeAction(raw["action"])
+    assert isinstance(delegation.action, StakeAction)
     assert delegation.netuid == raw["netuid"]
     # amount and alpha are converted from string to int by the model
     assert delegation.amount == int(raw["amount"])
     assert delegation.alpha == int(raw["alpha"])
-    assert (
-        delegation.usd == raw["usd"]
-        if isinstance(raw["usd"], float)
-        else float(raw["usd"])
-    )
+    assert delegation.usd == float(raw["usd"])
     assert delegation.extrinsic_id == raw["extrinsic_id"]
-    assert delegation.nominator.ss58 == raw["nominator"]["ss58"]
-    assert delegation.nominator.hex == raw["nominator"]["hex"]
-    assert delegation.delegate.ss58 == raw["delegate"]["ss58"]
-    assert delegation.delegate.hex == raw["delegate"]["hex"]
-
-    if raw.get("transfer_address"):
-        assert delegation.transfer_address is not None
-        assert delegation.transfer_address.ss58 == raw["transfer_address"]["ss58"]
-        assert delegation.transfer_address.hex == raw["transfer_address"]["hex"]
-    else:
-        assert delegation.transfer_address is None
+    assert delegation.coldkey == raw["coldkey"]
+    assert delegation.hotkey == raw["hotkey"]
+    assert delegation.is_transfer is raw["is_transfer"]
+    assert delegation.transfer_address == raw["transfer_address"]
 
 
 def test_get_transfers_returns_models_matching_raw_json(client):
@@ -166,7 +153,7 @@ def test_get_delegations_returns_models_matching_raw_json(client):
         mock_get.return_value = mock_response
 
         # Call the actual client method
-        delegations = client.get_delegations(64, "delegate", "nominator", 0, 9999999999)
+        delegations = client.get_delegations(64, "hotkey", "coldkey", 0, 9999999999)
 
         # Verify each returned model matches the raw JSON
         raw_records = raw_data["data"]
@@ -235,9 +222,16 @@ def test_delegation_models_work_across_datasets(test_dir, client):
         mock_response.raise_for_status.return_value = None
         mock_get.return_value = mock_response
 
-        delegations = client.get_delegations(64, "delegate", "nominator", 0, 9999999999)
+        delegations = client.get_delegations(64, "hotkey", "coldkey", 0, 9999999999)
 
         raw_records = raw_data["data"]
         # Verify first and last
         for idx in [0, -1]:
             verify_delegation_matches_raw(delegations[idx], raw_records[idx])
+
+
+def test_unknown_stake_action_is_rejected():
+    """An action outside StakeAction must fail loudly rather than pass through."""
+    raw = load_json_file("stake_events.json")["data"][0]
+    with pytest.raises(ValueError):
+        TaoStatsDelegation.from_json({**raw, "action": "DELEGATE"})

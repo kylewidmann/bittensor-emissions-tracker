@@ -199,3 +199,81 @@ def test_partial_regenerate_preserves_history(
     # No duplicate lot IDs
     alpha_ids = [lot.lot_id for lot in tracker.alpha_lots]
     assert len(alpha_ids) == len(set(alpha_ids)), "Duplicate ALPHA lot IDs found"
+
+
+def test_regenerate_with_frozen_carryover_is_idempotent(
+    get_contract_tracker,
+    seed_contract_sheets,
+):
+    """Regenerating the open period must reproduce the same disposals.
+
+    Regression: frozen carryover lots kept the consumption of the deleted
+    disposals (they were skipped by the reset), so re-running consumed them a
+    second time; unfrozen lots were reset to full, undoing earlier disposals.
+    """
+    seed_date = datetime(2025, 10, 15, tzinfo=timezone.utc)
+    start_date = datetime(2025, 11, 1, tzinfo=timezone.utc)
+    end_date = datetime(2025, 11, 6, 23, 59, 59, tzinfo=timezone.utc)
+    seed_contract_sheets(seed_date, end_date)
+    tracker = get_contract_tracker()
+    start_time, end_time = int(start_date.timestamp()), int(end_date.timestamp())
+
+    with patch("time.time", return_value=end_time):
+        tracker.run(start_time=start_time, end_time=end_time)
+
+    def snapshot(t):
+        return (
+            [(s.alpha_disposed, round(s.cost_basis, 6)) for s in t.sales],
+            [(x.tao_amount, round(x.cost_basis, 6)) for x in t.transfers],
+            # By amount, not ID: the fixture seeds open-period lots in an older
+            # format (snapshot-time stamps, blank notes) so IDs are reordered.
+            sorted((lot.alpha_rao, lot.alpha_rao_remaining) for lot in t.alpha_lots),
+            sorted((lot.rao, lot.rao_remaining) for lot in t.tao_lots),
+        )
+
+    first = snapshot(tracker)
+    assert first[0], "fixture should produce sales in the open period"
+
+    tracker.config.frozen_through = "2025-10-31"
+    tracker.regenerate_from(start_time, end_time=end_time)
+
+    # Every surviving lot is back to its state before the open period
+    carry = [lot for lot in tracker.alpha_lots if lot.timestamp < start_time]
+    assert carry and all(lot.alpha_rao_remaining == lot.alpha_rao for lot in carry)
+
+    with patch("time.time", return_value=end_time):
+        tracker.run(start_time=start_time, end_time=end_time)
+
+    assert snapshot(tracker) == first
+
+
+def test_regenerate_keeps_hand_entered_categories(
+    get_contract_tracker,
+    seed_contract_sheets,
+):
+    """Categories can't be re-derived from the chain; regenerate must carry them.
+
+    Regression: rerunning 2026 recreated a hosting expense with a blank
+    Category, which blocks journal generation.
+    """
+    seed_date = datetime(2025, 10, 15, tzinfo=timezone.utc)
+    start_date = datetime(2025, 11, 1, tzinfo=timezone.utc)
+    end_date = datetime(2025, 11, 30, 23, 59, 59, tzinfo=timezone.utc)
+    seed_contract_sheets(seed_date, end_date)
+    tracker = get_contract_tracker()
+    start_time, end_time = int(start_date.timestamp()), int(end_date.timestamp())
+
+    with patch("time.time", return_value=end_time):
+        tracker.run(start_time=start_time, end_time=end_time)
+    in_period = [e for e in tracker.expenses if e.timestamp >= start_time]
+    assert in_period, "fixture should produce an expense in the regenerated period"
+    for expense in in_period:
+        expense.category = "Computer - Hosting"
+    tracker.write_all_data_to_sheets()
+
+    tracker.regenerate_from(start_time, end_time=end_time)
+    with patch("time.time", return_value=end_time):
+        tracker.run(start_time=start_time, end_time=end_time)
+
+    redone = [e for e in tracker.expenses if e.timestamp >= start_time]
+    assert [e.category for e in redone] == ["Computer - Hosting"] * len(in_period)

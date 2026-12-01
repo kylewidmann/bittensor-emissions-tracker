@@ -1,5 +1,4 @@
 import time
-import traceback
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -11,12 +10,18 @@ from emissions_tracker.clients.wallet import WalletClientInterface
 from emissions_tracker.config import TaoStatsSettings
 from emissions_tracker.exceptions import PriceNotAvailableError
 from emissions_tracker.models import (
+    StakeAction,
     TaoStatsAccountHistory,
-    TaoStatsAddress,
     TaoStatsDelegation,
     TaoStatsStakeBalance,
     TaoStatsTransfer,
 )
+
+# Page size cap enforced by the v1 API.
+MAX_PAGE_SIZE = 200
+
+# Ascending order by timestamp.
+_ORDER_ASC = {"order_by": "timestamp", "order_dir": "asc"}
 
 
 class TaoStatsAPIClient(WalletClientInterface, PriceClient):
@@ -53,9 +58,10 @@ class TaoStatsAPIClient(WalletClientInterface, PriceClient):
         factor=6,
     )
     def _fetch_with_pagination(
-        self, url: str, params: dict, per_page: int = 200, context: str = ""
+        self, url: str, params: dict, per_page: int = MAX_PAGE_SIZE, context: str = ""
     ) -> List[Dict[str, Any]]:
         """Helper to fetch all pages from an endpoint with throttling and lightweight progress."""
+        per_page = min(per_page, MAX_PAGE_SIZE)
         all_data = []
         page = 1
         while True:
@@ -94,208 +100,100 @@ class TaoStatsAPIClient(WalletClientInterface, PriceClient):
         sender: Optional[str] = None,
         receiver: Optional[str] = None,
     ) -> List[TaoStatsTransfer]:
-        """Fetch TAO transfers via Taostats API."""
-        try:
-            url = f"{self.base_url}/transfer/v1"
-            params = {
-                "address": account_address,
-                "timestamp_start": start_time,
-                "timestamp_end": end_time,
-                "order": "timestamp_asc",
-            }
-            if sender:
-                params["from"] = sender
-            if receiver:
-                params["to"] = receiver
+        """Fetch TAO transfers involving ``account_address`` (GET /v1/transfers)."""
+        params: Dict[str, Any] = {
+            "address": account_address,
+            "timestamp_start": start_time,
+            "timestamp_end": end_time,
+            **_ORDER_ASC,
+        }
+        if sender:
+            params["from"] = sender
+        if receiver:
+            params["to"] = receiver
 
-            transfer_data = self._fetch_with_pagination(
-                url, params, per_page=500, context="transfers"
-            )
-
-            transfers = []
-            for t in transfer_data:
-                transfer = TaoStatsTransfer(
-                    block_number=t["block_number"],
-                    timestamp=t["timestamp"],
-                    transaction_hash=t["transaction_hash"],
-                    extrinsic_id=t["extrinsic_id"],
-                    amount=t["amount"],
-                    fee=t.get("fee"),
-                    from_address=TaoStatsAddress(
-                        ss58=t["from"]["ss58"], hex=t["from"]["hex"]
-                    ),
-                    to_address=TaoStatsAddress(
-                        ss58=t["to"]["ss58"], hex=t["to"]["hex"]
-                    ),
-                )
-                transfers.append(transfer)
-
-            return transfers
-        except Exception as e:
-            print(f"Taostats API error in get_transfers: {e}")
-            return []
+        data = self._fetch_with_pagination(
+            f"{self.base_url}/transfers", params, context="transfers"
+        )
+        return [TaoStatsTransfer.from_json(t) for t in data]
 
     def get_delegations(
         self,
         netuid: int,
-        delegate: str,
-        nominator: str,
+        hotkey: str,
+        coldkey: str,
         start_time: int,
         end_time: int,
         is_transfer: Optional[bool] = None,
-        action: Optional[str] = None,
+        action: Optional[StakeAction] = None,
     ) -> List[TaoStatsDelegation]:
-        """Fetch delegation/stake events via Taostats API.
+        """Fetch stake/unstake events for one coldkey/hotkey position.
+
+        GET /v1/subnets/stake-events.
 
         Args:
-            is_transfer: If True, only return DELEGATE events with transfers to another address.
-                        If False, only return events without transfers.
-                        If None, return all events.
-            action: Optional action filter ('DELEGATE', 'UNDELEGATE', or None for all)
+            is_transfer: True for stake transfers between wallets only, False
+                to exclude them, None for all events.
+            action: Restrict to one ``StakeAction``; None for both.
         """
-        try:
-            url = f"{self.base_url}/delegation/v1"
-            params = {
-                "action": action.lower() if action else "all",
-                "netuid": netuid,
-                "delegate": delegate,
-                "nominator": nominator,
-                "timestamp_start": start_time,
-                "timestamp_end": end_time,
-                "order": "timestamp_asc",
-            }
-            if is_transfer is not None:
-                params["is_transfer"] = "true" if is_transfer else "false"
+        params: Dict[str, Any] = {
+            "action": action.value if action else "all",
+            "netuid": netuid,
+            "hotkey": hotkey,
+            "coldkey": coldkey,
+            "timestamp_start": start_time,
+            "timestamp_end": end_time,
+            **_ORDER_ASC,
+        }
+        if is_transfer is not None:
+            params["is_transfer"] = "true" if is_transfer else "false"
 
-            delegation_data = self._fetch_with_pagination(
-                url, params, per_page=500, context="delegations"
-            )
+        data = self._fetch_with_pagination(
+            f"{self.base_url}/subnets/stake-events", params, context="delegations"
+        )
+        return [TaoStatsDelegation.from_json(d) for d in data]
 
-            delegations = []
-            for d in delegation_data:
-                delegation = TaoStatsDelegation(
-                    block_number=int(d["block_number"]),
-                    timestamp=d["timestamp"],
-                    action=d["action"],
-                    nominator=TaoStatsAddress(
-                        ss58=d["nominator"]["ss58"], hex=d["nominator"]["hex"]
-                    ),
-                    delegate=TaoStatsAddress(
-                        ss58=d["delegate"]["ss58"], hex=d["delegate"]["hex"]
-                    ),
-                    netuid=int(d["netuid"]),
-                    amount=int(d["amount"]),
-                    alpha=int(d["alpha"]),
-                    usd=float(d["usd"]),
-                    alpha_price_in_usd=d.get("alpha_price_in_usd"),
-                    alpha_price_in_tao=d.get("alpha_price_in_tao"),
-                    slippage=d.get("slippage"),
-                    extrinsic_id=d["extrinsic_id"],
-                    is_transfer=d.get("is_transfer"),
-                    transfer_address=(
-                        TaoStatsAddress(
-                            ss58=d["transfer_address"]["ss58"],
-                            hex=d["transfer_address"]["hex"],
-                        )
-                        if d.get("transfer_address")
-                        else None
-                    ),
-                    fee=d.get("fee"),
-                )
-                delegations.append(delegation)
-
-            return delegations
-        except Exception as e:
-            print(f"Taostats API error in get_delegations: {e}")
-            print(traceback.format_exc())
-            return []
+    def get_extrinsic_fee(self, extrinsic_id: str) -> int:
+        """Transaction fee in RAO paid by an extrinsic's signer (GET /v1/extrinsics)."""
+        data = self._fetch_with_pagination(
+            f"{self.base_url}/extrinsics", {"id": extrinsic_id}, context="extrinsic"
+        )
+        if not data:
+            raise ValueError(f"Extrinsic {extrinsic_id} not found on TaoStats")
+        return int(data[0].get("fee") or 0)
 
     def get_stake_balance_history(
         self, netuid: int, hotkey: str, coldkey: str, start_time: int, end_time: int
     ) -> List[TaoStatsStakeBalance]:
-        """Fetch historical stake balance snapshots via Taostats API."""
-        try:
-            url = f"{self.base_url}/dtao/stake_balance/history/v1"
-            params = {
-                "netuid": netuid,
-                "hotkey": hotkey,
-                "coldkey": coldkey,
-                "timestamp_start": start_time,
-                "timestamp_end": end_time,
-                "order": "timestamp_asc",
-            }
-
-            history_data = self._fetch_with_pagination(
-                url, params, per_page=500, context="stake_balance_history"
-            )
-
-            balances = []
-            for h in history_data:
-                balance = TaoStatsStakeBalance(
-                    block_number=h["block_number"],
-                    timestamp=h["timestamp"],
-                    hotkey_name=h["hotkey_name"],
-                    hotkey=TaoStatsAddress(
-                        ss58=h["hotkey"]["ss58"], hex=h["hotkey"]["hex"]
-                    ),
-                    coldkey=TaoStatsAddress(
-                        ss58=h["coldkey"]["ss58"], hex=h["coldkey"]["hex"]
-                    ),
-                    netuid=h["netuid"],
-                    balance=h["balance"],
-                    balance_as_tao=h["balance_as_tao"],
-                )
-                balances.append(balance)
-
-            return balances
-        except Exception as e:
-            print(f"Taostats API error in get_stake_balance_history: {e}")
-            return []
+        """Fetch daily ALPHA position snapshots (GET /v1/alpha/history)."""
+        params = {
+            "netuid": netuid,
+            "hotkey": hotkey,
+            "coldkey": coldkey,
+            "timestamp_start": start_time,
+            "timestamp_end": end_time,
+            **_ORDER_ASC,
+        }
+        data = self._fetch_with_pagination(
+            f"{self.base_url}/alpha/history", params, context="stake_balance_history"
+        )
+        return [TaoStatsStakeBalance.from_json(h) for h in data]
 
     def get_account_history(
         self, address: str, start_time: int, end_time: int
     ) -> List[TaoStatsAccountHistory]:
-        """Fetch historical account balance snapshots via Taostats API.
-
-        Returns daily account balance snapshots at midnight GMT.
-        """
-        url = f"{self.base_url}/account/history/v1"
+        """Fetch daily account balance snapshots (GET /v1/accounts/{address}/history)."""
         params = {
-            "address": address,
             "timestamp_start": start_time,
             "timestamp_end": end_time,
-            "order": "timestamp_asc",
+            **_ORDER_ASC,
         }
-
-        history_data = self._fetch_with_pagination(
-            url, params, per_page=200, context="account_history"
+        data = self._fetch_with_pagination(
+            f"{self.base_url}/accounts/{address}/history",
+            params,
+            context="account_history",
         )
-
-        histories = []
-        for h in history_data:
-            history = TaoStatsAccountHistory(
-                address=TaoStatsAddress(
-                    ss58=h["address"]["ss58"], hex=h["address"]["hex"]
-                ),
-                network=h["network"],
-                block_number=h["block_number"],
-                timestamp=h["timestamp"],
-                rank=h.get("rank"),
-                balance_free=h["balance_free"],
-                balance_reserved=h.get("balance_reserved", "0"),
-                balance_staked=h["balance_staked"],
-                balance_staked_alpha_as_tao=h.get("balance_staked_alpha_as_tao"),
-                balance_staked_root=h.get("balance_staked_root"),
-                root_claim_type=h.get("root_claim_type", ""),
-                balance_liquidity=h.get("balance_liquidity", "0"),
-                balance_total=h["balance_total"],
-                created_on_date=h.get("created_on_date"),
-                created_on_network=h.get("created_on_network"),
-                coldkey_swap=h.get("coldkey_swap"),
-            )
-            histories.append(history)
-
-        return histories
+        return [TaoStatsAccountHistory.from_json(h) for h in data]
 
     @backoff.on_exception(
         backoff.expo,
@@ -319,7 +217,9 @@ class TaoStatsAPIClient(WalletClientInterface, PriceClient):
 
             # Check if we have this timestamp in any cached price range
             for (range_start, range_end), prices in self._price_window_cache.items():
-                if range_start <= timestamp <= range_end:
+                # An empty range (e.g. a zero-width window) can't answer; fall
+                # through to a direct lookup instead.
+                if prices and range_start <= timestamp <= range_end:
                     # Find closest price in the cached range
                     closest = min(prices, key=lambda p: abs(p["timestamp"] - timestamp))
                     price = closest["price"]
@@ -328,13 +228,12 @@ class TaoStatsAPIClient(WalletClientInterface, PriceClient):
 
             # Fall back to individual API call if not in cache
             buffer = 1800  # 30 minutes in seconds
-            url = f"{self.base_url}/price/history/v1"
+            url = f"{self.base_url}/price/history"
             params = {
                 "asset": symbol,
                 "timestamp_start": timestamp - buffer,
                 "timestamp_end": timestamp + buffer,
-                "order": "timestamp_asc",
-                "per_page": 200,
+                **_ORDER_ASC,
             }
 
             data = self._fetch_with_pagination(
@@ -391,21 +290,18 @@ class TaoStatsAPIClient(WalletClientInterface, PriceClient):
         if cache_key in self._price_window_cache:
             return self._price_window_cache[cache_key]
 
-        url = f"{self.base_url}/price/history/v1"
+        url = f"{self.base_url}/price/history"
         params = {
             "asset": symbol,
             "timestamp_start": start_time,
             "timestamp_end": end_time,
-            "order": "timestamp_asc",
-            "per_page": 500,
+            **_ORDER_ASC,
         }
 
         # Fetch the full window in a single paginated flow; let _fetch_with_pagination
         # handle paging rather than chunking locally. This avoids overlapping
         # windows which can produce duplicate or repeated page-1 calls.
-        data = self._fetch_with_pagination(
-            url, params, per_page=500, context="price_range"
-        )
+        data = self._fetch_with_pagination(url, params, context="price_range")
 
         prices = []
         for item in data:
@@ -436,10 +332,15 @@ class TaoStatsAPIClient(WalletClientInterface, PriceClient):
                     f"Taostats API only supports TAO, got {symbol}"
                 )
 
-            url = f"{self.base_url}/price/latest/v1"
+            url = f"{self.base_url}/price"
             params = {"asset": symbol}
 
-            data = self._fetch_with_pagination(url, params)
+            # /price is a single-row endpoint and rejects page/limit params.
+            response = requests.get(
+                url, headers=self.headers, params=params, timeout=30
+            )
+            response.raise_for_status()
+            data = response.json()["data"]
 
             if data and len(data) > 0:
                 price = float(data[0]["price"])

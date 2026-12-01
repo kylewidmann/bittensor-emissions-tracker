@@ -315,7 +315,7 @@ class TestVerifyBalancesMismatch:
 class TestVerifyBalancesTolerance:
     def test_within_tolerance_passes(self):
         lots_rao = 1_000_000_000  # 1.0
-        chain_rao = 1_000_500_000  # 1.0005 — diff = 0.0005, within 0.001
+        chain_rao = 1_000_000_005  # 5 RAO of float rounding, within 10 RAO
 
         tracker = _make_tracker(
             tao_lots=[_tao_lot(lots_rao)],
@@ -324,6 +324,15 @@ class TestVerifyBalancesTolerance:
         )
         result = tracker.verify_balances("2025-11")
         assert result is True
+
+    def test_sub_milli_tao_difference_fails(self):
+        """0.0003 TAO used to pass under a 0.001 tolerance, hiding unrecorded fees."""
+        tracker = _make_tracker(
+            tao_lots=[_tao_lot(1_000_299_285)],
+            account_histories=[_account_history(1_000_000_000)],
+            hotkey="",
+        )
+        assert tracker.verify_balances("2025-11") is False
 
 
 class TestVerifyBalancesEdgeCases:

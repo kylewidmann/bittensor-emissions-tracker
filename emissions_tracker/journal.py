@@ -211,6 +211,24 @@ def aggregate_monthly_journal_entries(
             )
             _add_amount(tao_account, "credit", sale_fee_usd, fee_note)
 
+        # ALPHA swap fee: its ALPHA is already in the cost basis credited above
+        # and its FMV in the realized gain, so only the expense side is posted.
+        alpha_fee_raw = sale.get("Alpha Fee (USD)")
+        try:
+            alpha_fee_usd = (
+                float(alpha_fee_raw) if alpha_fee_raw not in (None, "") else 0.0
+            )
+        except (TypeError, ValueError):
+            alpha_fee_usd = 0.0
+        if alpha_fee_usd:
+            summary["sales_fees"] += alpha_fee_usd
+            _add_amount(
+                wave_config.blockchain_fee_account,
+                "debit",
+                alpha_fee_usd,
+                f"Sale {sale_id}: ALPHA swap fee ${alpha_fee_usd:.2f}",
+            )
+
         bucket = gain_buckets.setdefault(gain_type, {"amount": 0.0, "notes": []})
         bucket["amount"] += gain_loss
         note_parts = [f"Sale {sale_id}: ${gain_loss:.2f}"]
@@ -268,6 +286,20 @@ def aggregate_monthly_journal_entries(
                 wave_config.blockchain_fee_account, "debit", expense_fee_usd, fee_note
             )
             _add_amount(alpha_account, "credit", expense_fee_usd, fee_note)
+
+        # TAO transaction fee paid from free TAO, at the basis of the TAO lots
+        # it consumed (same treatment as TAO transfer fees).
+        tao_fee_raw = expense.get("Fee Cost Basis USD")
+        try:
+            tao_fee_basis = float(tao_fee_raw) if tao_fee_raw not in (None, "") else 0.0
+        except (TypeError, ValueError):
+            tao_fee_basis = 0.0
+        if tao_fee_basis:
+            fee_note = f"Expense {expense_id}: TAO transaction fee ${tao_fee_basis:.2f}"
+            _add_amount(
+                wave_config.blockchain_fee_account, "debit", tao_fee_basis, fee_note
+            )
+            _add_amount(tao_account, "credit", tao_fee_basis, fee_note)
 
         # Add gain/loss to appropriate bucket
         bucket = gain_buckets.setdefault(gain_type, {"amount": 0.0, "notes": []})
@@ -568,9 +600,7 @@ def aggregate_monthly_journal_entries(
         # Keep the rounding note out of the Wave description; record it in the
         # sheet-only reference column for the audit trail.
         if note not in target_entry.reference:
-            target_entry.reference += (
-                "; " if target_entry.reference else ""
-            ) + note
+            target_entry.reference += ("; " if target_entry.reference else "") + note
 
     return entries, summary
 

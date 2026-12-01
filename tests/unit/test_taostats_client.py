@@ -10,6 +10,7 @@ import pytest
 
 from emissions_tracker.clients.taostats import TaoStatsAPIClient
 from emissions_tracker.exceptions import PriceNotAvailableError
+from emissions_tracker.models import StakeAction
 
 
 @pytest.fixture
@@ -18,7 +19,7 @@ def mock_config():
     with patch("emissions_tracker.clients.taostats.TaoStatsSettings") as mock:
         config = Mock()
         config.api_key = "test-api-key"
-        config.base_url = "https://api.taostats.io/api"
+        config.base_url = "https://api.taostats.io/v1"
         config.rate_limit_seconds = 0.1
         mock.return_value = config
         yield config
@@ -37,7 +38,7 @@ def mock_requests_get():
         yield mock_get
 
 
-# Tests for get_transfers method and /transfer/v1 endpoint
+# Tests for get_transfers method and /transfers endpoint
 
 
 @pytest.mark.parametrize(
@@ -54,9 +55,10 @@ def mock_requests_get():
                 "address": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
         # Test with sender parameter
@@ -70,10 +72,11 @@ def mock_requests_get():
                 "address": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "from": "5EYCAe5ijiYfyeZ2JJCGq56LmPyNRAKzpG4QkoQkkQNB5e6Z",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
         # Test with receiver parameter
@@ -87,10 +90,11 @@ def mock_requests_get():
                 "address": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "to": "5EYCAe5ijiYfyeZ2JJCGq56LmPyNRAKzpG4QkoQkkQNB5e6Z",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
         # Test with both sender and receiver
@@ -104,11 +108,12 @@ def mock_requests_get():
                 "address": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "from": "5EYCAe5ijiYfyeZ2JJCGq56LmPyNRAKzpG4QkoQkkQNB5e6Z",
                 "to": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
     ],
@@ -153,7 +158,7 @@ def test_get_transfers_params(
     result = client.get_transfers(address, start_time, end_time, sender, receiver)
 
     # Verify the request was made correctly
-    expected_url = "https://api.taostats.io/api/transfer/v1"
+    expected_url = "https://api.taostats.io/v1/transfers"
     mock_requests_get.assert_called_once_with(
         expected_url,
         headers={"Authorization": "test-api-key", "Content-Type": "application/json"},
@@ -166,7 +171,7 @@ def test_get_transfers_params(
     assert result[0].fee_tao == 0.001  # 1000000 RAO = 0.001 TAO
 
 
-# Tests for get_delegations method and /delegation/v1 endpoint
+# Tests for get_delegations method and /subnets/stake-events endpoint
 
 
 @pytest.mark.parametrize(
@@ -183,13 +188,14 @@ def test_get_transfers_params(
             {
                 "action": "all",
                 "netuid": 64,
-                "delegate": "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
-                "nominator": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
+                "hotkey": "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
+                "coldkey": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
         # Test with is_transfer=True
@@ -203,14 +209,15 @@ def test_get_transfers_params(
             {
                 "action": "all",
                 "netuid": 64,
-                "delegate": "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
-                "nominator": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
+                "hotkey": "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
+                "coldkey": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "is_transfer": "true",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
         # Test with is_transfer=False
@@ -224,14 +231,15 @@ def test_get_transfers_params(
             {
                 "action": "all",
                 "netuid": 64,
-                "delegate": "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
-                "nominator": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
+                "hotkey": "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
+                "coldkey": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "is_transfer": "false",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
     ],
@@ -254,15 +262,9 @@ def test_get_delegations_params(
         "data": [
             {
                 "timestamp": "2023-11-15T00:00:00Z",
-                "action": "DELEGATE",
-                "nominator": {
-                    "ss58": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
-                    "hex": "0xnominator123",
-                },
-                "delegate": {
-                    "ss58": "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
-                    "hex": "0xdelegate456",
-                },
+                "action": "stake",
+                "coldkey": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
+                "hotkey": "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
                 "netuid": 64,
                 "alpha": "500000000",
                 "amount": "1000000000",
@@ -287,7 +289,7 @@ def test_get_delegations_params(
     )
 
     # Verify the request was made correctly
-    expected_url = "https://api.taostats.io/api/delegation/v1"
+    expected_url = "https://api.taostats.io/v1/subnets/stake-events"
     mock_requests_get.assert_called_once_with(
         expected_url,
         headers={"Authorization": "test-api-key", "Content-Type": "application/json"},
@@ -298,9 +300,13 @@ def test_get_delegations_params(
     assert len(result) == 1
     assert result[0].alpha_float == 0.5  # 500000000 RAO = 0.5 ALPHA
     assert result[0].tao == 1.0  # 1000000000 RAO = 1 TAO
+    # v1 vocabulary is mapped back to the tracker's legacy names
+    assert result[0].action == StakeAction.STAKE
+    assert result[0].coldkey == "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2"
+    assert result[0].hotkey == "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ"
 
 
-# Tests for get_stake_balance_history method and /dtao/stake_balance/history/v1 endpoint
+# Tests for get_stake_balance_history method and /alpha/history endpoint
 
 
 @pytest.mark.parametrize(
@@ -319,9 +325,10 @@ def test_get_delegations_params(
                 "coldkey": "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
     ],
@@ -368,7 +375,7 @@ def test_get_stake_balance_history_params(
     )
 
     # Verify the request was made correctly
-    expected_url = "https://api.taostats.io/api/dtao/stake_balance/history/v1"
+    expected_url = "https://api.taostats.io/v1/alpha/history"
     mock_requests_get.assert_called_once_with(
         expected_url,
         headers={"Authorization": "test-api-key", "Content-Type": "application/json"},
@@ -394,8 +401,8 @@ def test_get_stake_balance_history_params(
                 "asset": "TAO",
                 "timestamp_start": 1700000000 - 1800,  # 30 min buffer
                 "timestamp_end": 1700000000 + 1800,
-                "order": "timestamp_asc",
-                "per_page": 200,
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "page": 1,
                 "limit": 200,
             },
@@ -418,7 +425,7 @@ def test_get_price_at_timestamp_params(
     result = client.get_price_at_timestamp(symbol, timestamp)
 
     # Verify the request was made correctly
-    expected_url = "https://api.taostats.io/api/price/history/v1"
+    expected_url = "https://api.taostats.io/v1/price/history"
     mock_requests_get.assert_called_once_with(
         expected_url,
         headers={"Authorization": "test-api-key", "Content-Type": "application/json"},
@@ -446,10 +453,10 @@ def test_get_price_at_timestamp_invalid_symbol(client):
                 "asset": "TAO",
                 "timestamp_start": 1700000000,
                 "timestamp_end": 1700100000,
-                "order": "timestamp_asc",
-                "per_page": 500,
+                "order_by": "timestamp",
+                "order_dir": "asc",
                 "page": 1,
-                "limit": 500,
+                "limit": 200,
             },
         ),
     ],
@@ -473,7 +480,7 @@ def test_get_prices_in_range_params(
     result = client.get_prices_in_range(symbol, start_time, end_time)
 
     # Verify the request was made correctly
-    expected_url = "https://api.taostats.io/api/price/history/v1"
+    expected_url = "https://api.taostats.io/v1/price/history"
     mock_requests_get.assert_called_once_with(
         expected_url,
         headers={"Authorization": "test-api-key", "Content-Type": "application/json"},
@@ -492,13 +499,13 @@ def test_get_prices_in_range_invalid_symbol(client):
         client.get_prices_in_range("BTC", 1700000000, 1700100000)
 
 
-# Tests for get_current_price method and /price/latest/v1 endpoint
+# Tests for get_current_price method and /price endpoint
 
 
 @pytest.mark.parametrize(
     "symbol,expected_params",
     [
-        ("TAO", {"asset": "TAO", "page": 1, "limit": 200}),
+        ("TAO", {"asset": "TAO"}),
     ],
 )
 def test_get_current_price_params(client, mock_requests_get, symbol, expected_params):
@@ -515,11 +522,12 @@ def test_get_current_price_params(client, mock_requests_get, symbol, expected_pa
     result = client.get_current_price(symbol)
 
     # Verify the request was made correctly
-    expected_url = "https://api.taostats.io/api/price/latest/v1"
+    expected_url = "https://api.taostats.io/v1/price"
     mock_requests_get.assert_called_once_with(
         expected_url,
         headers={"Authorization": "test-api-key", "Content-Type": "application/json"},
         params=expected_params,
+        timeout=30,
     )
 
     # Verify the result
@@ -535,30 +543,90 @@ def test_get_current_price_invalid_symbol(client):
 # Tests for error handling in client methods
 
 
-def test_get_transfers_returns_empty_on_error(client, mock_requests_get):
-    """Test that get_transfers returns empty list on API error."""
+def test_get_transfers_raises_on_error(client, mock_requests_get):
+    """API errors must propagate; an empty result would silently skip data."""
     mock_requests_get.side_effect = Exception("API Error")
 
-    result = client.get_transfers(
-        "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2", 1700000000, 1700100000
-    )
+    with pytest.raises(Exception, match="API Error"):
+        client.get_transfers(
+            "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2", 1700000000, 1700100000
+        )
 
-    assert result == []
 
-
-def test_get_delegations_returns_empty_on_error(client, mock_requests_get):
-    """Test that get_delegations returns empty list on API error."""
+def test_get_delegations_raises_on_error(client, mock_requests_get):
+    """API errors must propagate; an empty result would silently skip data."""
     mock_requests_get.side_effect = Exception("API Error")
 
-    result = client.get_delegations(
-        64,
-        "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
-        "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
-        1700000000,
-        1700100000,
-    )
+    with pytest.raises(Exception, match="API Error"):
+        client.get_delegations(
+            64,
+            "5Dt7HZ7Zpw4DppPxFM7Ke3Cm7sDAWhsZXmM5ZAmE7dSVJbcQ",
+            "5DcjH2Y8eXskQ9cGgoProcS7S6m9FRg7bdMqvZs4VT2gNsR2",
+            1700000000,
+            1700100000,
+        )
 
-    assert result == []
+
+def test_get_stake_balance_history_raises_on_error(client, mock_requests_get):
+    """API errors must propagate; an empty result would silently skip data."""
+    mock_requests_get.side_effect = Exception("API Error")
+
+    with pytest.raises(Exception, match="API Error"):
+        client.get_stake_balance_history(64, "hotkey", "coldkey", 1, 2)
+
+
+@pytest.mark.parametrize(
+    "action,api_action",
+    [(StakeAction.UNSTAKE, "unstake"), (StakeAction.STAKE, "stake")],
+)
+def test_get_delegations_sends_action_filter(
+    client, mock_requests_get, action, api_action
+):
+    """The StakeAction filter is sent as its API value."""
+    mock_response = Mock()
+    mock_response.json.return_value = {"data": [], "pagination": {"next_page": None}}
+    mock_requests_get.return_value = mock_response
+
+    client.get_delegations(64, "hk", "ck", 1, 2, action=action)
+
+    assert mock_requests_get.call_args.kwargs["params"]["action"] == api_action
+
+
+def test_get_account_history_uses_address_path(client, mock_requests_get):
+    """v1 puts the address in the path and returns SS58 strings."""
+    mock_response = Mock()
+    mock_response.json.return_value = {
+        "data": [
+            {
+                "address": "5Addr",
+                "network": "finney",
+                "block_number": 1,
+                "timestamp": "2026-11-01T23:59:48.000Z",
+                "rank": 1,
+                "balance_free": "5",
+                "balance_reserved": "0",
+                "balance_staked": "0",
+                "balance_staked_alpha_as_tao": "0",
+                "balance_staked_root": "0",
+                "balance_total": "5",
+                "root_claim_type": None,
+                "created_on_date": "2025-08-29",
+                "created_on_network": "finney",
+            }
+        ],
+        "pagination": {"next_page": None},
+    }
+    mock_requests_get.return_value = mock_response
+
+    result = client.get_account_history("5Addr", 1, 2)
+
+    assert mock_requests_get.call_args.args[0] == (
+        "https://api.taostats.io/v1/accounts/5Addr/history"
+    )
+    assert "address" not in mock_requests_get.call_args.kwargs["params"]
+    assert result[0].address == "5Addr"
+    assert result[0].balance_free_rao == 5
+    assert result[0].root_claim_type == ""
 
 
 def test_get_price_raises_on_error(client, mock_requests_get):
@@ -570,3 +638,16 @@ def test_get_price_raises_on_error(client, mock_requests_get):
 
     with pytest.raises(PriceNotAvailableError, match="Taostats API error"):
         client.get_price_at_timestamp("TAO", 1700000000)
+
+
+def test_get_price_at_timestamp_skips_empty_cached_range(client, mock_requests_get):
+    """A cached range with no prices must not break lookups inside it."""
+    client._price_window_cache[(1700000000, 1700000000)] = []
+    mock_response = Mock()
+    mock_response.json.return_value = {
+        "data": [{"created_at": "2023-11-14T22:13:20Z", "price": "350.50"}],
+        "pagination": {"next_page": None},
+    }
+    mock_requests_get.return_value = mock_response
+
+    assert client.get_price_at_timestamp("TAO", 1700000000) == 350.50

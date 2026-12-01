@@ -9,10 +9,7 @@
   },
   "data": [
     {
-      "address": {
-        "ss58": "5FakePaymentColdkey1111111111111111111111",
-        "hex": "0xpppp1111111111111111111111111111111111111111111111111111111111pp"
-      },
+      "address": "5FakePaymentColdkey1111111111111111111111",
       "network": "finney",
       "block_number": 1790000,
       "timestamp": "2025-11-13T23:59:48Z",
